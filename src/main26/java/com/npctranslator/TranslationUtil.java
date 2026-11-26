@@ -266,6 +266,19 @@ public final class TranslationUtil {
         return sb.toString();
     }
 
+    public static String buildChatInputSystemPrompt(String langName, String customPrompt) {
+        StringBuilder sb = new StringBuilder()
+                .append("Translate the user's outgoing Minecraft chat message to ").append(langName).append(".\n")
+                .append("RULES:\n")
+                .append("1. Output ONLY the translated message. No explanations, labels, quotes or code fences.\n")
+                .append("2. Preserve player names, Minecraft and SkyBlock proper nouns, URLs, numbers, emoji and punctuation.\n")
+                .append("3. Keep the original tone and meaning. Do not add information or Minecraft formatting codes.\n");
+        if (customPrompt != null && !customPrompt.trim().isEmpty()) {
+            sb.append("\nCONTEXT:\n").append(customPrompt.trim()).append('\n');
+        }
+        return sb.toString();
+    }
+
     /** "0|foo\n1|bar" -> {0: foo, 1: bar}. Tolerates leading spaces / bullets before the id. */
     public static Map<Integer, String> parseBatch(String translated, int count) {
         Map<Integer, String> out = new LinkedHashMap<>();

@@ -1,5 +1,6 @@
 package com.npctranslator.gui;
 
+import com.npctranslator.client.ClientAccess;
 import com.npctranslator.NPCTranslatorClient;
 import com.npctranslator.TranslationDictionary;
 import com.npctranslator.config.ModConfigScreen;
@@ -29,7 +30,7 @@ public class HubScreen extends Screen {
         // Mod Ayarları Butonu
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.welcome.button.modmenu"), button -> {
             Screen screen = ModConfigScreen.create(this);
-            NPCTranslatorClient.setScreen(this.minecraft, screen);
+            ClientAccess.setScreen(this.minecraft, screen);
         }).bounds(this.width / 2 - buttonWidth / 2, startY, buttonWidth, buttonHeight).build());
 
         // Sözlüğü Sil Butonu
@@ -41,12 +42,12 @@ public class HubScreen extends Screen {
             if (this.minecraft != null && this.minecraft.player != null) {
                 this.minecraft.player.sendSystemMessage(Component.translatable("npctranslator.dict_cleared", count));
             }
-            NPCTranslatorClient.setScreen(this.minecraft, null);
+            ClientAccess.setScreen(this.minecraft, null);
         }).bounds(this.width / 2 - buttonWidth / 2, startY + spacing, buttonWidth, buttonHeight).build());
 
         // Kapat Butonu
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.welcome.button.close"), button -> {
-            NPCTranslatorClient.setScreen(this.minecraft, null);
+            ClientAccess.setScreen(this.minecraft, null);
         }).bounds(this.width / 2 - buttonWidth / 2, startY + spacing * 2, buttonWidth, buttonHeight).build());
     }
 

@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.text.ComponentFormatting;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -189,6 +190,6 @@ public final class EnchantHints {
         String color = e.ultimate ? "§d" : "§9";
         String zh = e.zh == null || e.zh.isEmpty() ? e.en : e.zh;
         String text = " §8\u25b8 " + color + zh + " §8" + e.en + (e.hint == null || e.hint.isEmpty() ? "" : " §7" + e.hint);
-        return NPCTranslatorClient.parseColorCodes(text);
+        return ComponentFormatting.parseColorCodes(text);
     }
 }

@@ -1,5 +1,6 @@
 package com.npctranslator.gui;
 
+import com.npctranslator.client.ClientAccess;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -42,7 +43,7 @@ public class ApiHelpScreen extends Screen {
 
         // Back Button
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.api_help.back"), button -> {
-            com.npctranslator.NPCTranslatorClient.setScreen(this.minecraft, parent);
+            ClientAccess.setScreen(this.minecraft, parent);
         }).bounds(x, startY + padding * presets.length + 10, buttonWidth, buttonHeight).build());
     }
 

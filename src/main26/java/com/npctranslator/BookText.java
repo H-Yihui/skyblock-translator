@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.text.ComponentFormatting;
 import com.npctranslator.config.ModConfig;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -23,7 +24,7 @@ public final class BookText {
         if (page == null) return null;
         String raw;
         try {
-            raw = NPCTranslatorClient.toFormattedString(page);
+            raw = ComponentFormatting.toFormattedString(page);
         } catch (Throwable t) {
             return page;
         }
@@ -43,7 +44,7 @@ public final class BookText {
                 String zh = p.trim().isEmpty() ? null : PhraseBook.translate(p);
                 if (zh != null) { out.append(zh); any = true; } else out.append(p);
             }
-            if (any) shown = NPCTranslatorClient.parseColorCodes(out.toString());
+            if (any) shown = ComponentFormatting.parseColorCodes(out.toString());
         }
         if (CACHE.size() > 500) CACHE.clear();
         CACHE.put(raw, shown);

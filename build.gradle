@@ -48,7 +48,10 @@ dependencies {
 	// Fabric API
 	implementation "net.fabricmc.fabric-api:fabric-api:${targetProps['fabric_api_version']}"
 	
-	compileOnly "dev.isxander:yet-another-config-lib:3.8.1+1.21.4-neoforge"
+	// Compile and launch against the Fabric YACL build for the selected Minecraft version.
+	implementation("dev.isxander:yet-another-config-lib:${targetProps['yacl_version']}") {
+		transitive = false // Runtime libraries are already nested in the distributed mod jar.
+	}
 	implementation "com.terraformersmc:modmenu:${targetProps['modmenu_version']}"
 }
 
@@ -94,4 +97,20 @@ publishing {
 
 	repositories {
 	}
+}
+
+// The scheduler regression runner uses only the JDK, without Minecraft or a test framework.
+tasks.register('engineTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.npctranslator.engine.TranslationEngineTest'
+}
+
+// Behavioral regressions run through engineTest rather than JUnit discovery.
+tasks.named('test') {
+    failOnNoDiscoveredTests = false
+}
+
+tasks.named('check') {
+    dependsOn engineTest
 }

@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.text.ComponentFormatting;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 
@@ -246,7 +247,7 @@ public final class TextCollector {
     public static void record(String type, String where, Component text) {
         if (text == null || !enabled()) return;
         try {
-            String f = NPCTranslatorClient.toFormattedString(text);
+            String f = ComponentFormatting.toFormattedString(text);
             if (f.indexOf('\n') < 0) {
                 record(type, where, f, null);
             } else {

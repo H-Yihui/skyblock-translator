@@ -1,0 +1,98 @@
+# Repository Guidelines
+
+## 项目概述
+
+本项目是面向 Minecraft 26.2 / 26.3 的客户端 Fabric 模组，为 Hypixel SkyBlock 提供简体中文翻译。默认仅使用人工校对表；社区语料和兼容 OpenAI 的 AI 翻译需由用户选择启用。修改只能影响文本显示，必须保留游戏原有行为和文本交互，不能改变服务端数据。
+
+当前使用说明见中文 `README.md`；`docs/upstream/` 是原模组的历史文档，不代表本分支的现有行为。
+
+## 架构与数据流
+
+- **初始化与拦截**：`NPCTranslatorClient.onInitializeClient()` 加载配置、词典并注册 Fabric 事件、命令、按键和后台服务。Mixin 拦截物品提示框、聊天、HUD、世界标签及其他模组文本。
+- **翻译链路**：显示文本 → 当前场景的本地规则、表格和短语匹配 → 缓存词典 → 可选的异步 AI 补译 → 保留格式后显示。`ItemLines` 负责提示行规划、断行合并、批量补译与输出组装；`HudTranslator` 将未命中文本入队，不阻塞渲染。
+- **统一调度**：`engine/TranslationEngine` 是纯 JDK 的有界 FIFO 任务队列，通过固定／自动并发和固定／线性退避策略消费 `Callable`。所有联网翻译从 `getTranslatedTextAsync()` 入队，只有消费者调用私有 `getTranslatedTextRaw()`；更新检查和 TTS 下载不属于翻译任务。`ItemLines` 直接提交批次 future，不得恢复局部并发波次或在消费者内阻塞等待子任务。
+- **模板与持久化**：`TranslationUtil` 将动态数字归一化为 `{0}`、`{1}` 等占位符。`TranslationDictionary` 将结果保存至游戏目录的 `config/npc_translator_dict.json`，按服务商、菜单划分命名空间，并保留共享回退。用户术语表、短语库优先于内置数据。
+- **来源控制**：`ModConfig.TranslationSource` 区分仅校对表、校对表加社区语料、包含 AI 三种模式。纯本地模式不能意外发起 AI 请求或复用被禁用的 AI 译文。
+- **采集链路**：`TextCollector` → 本地 `config/npc_translator_text.tsv` → 汇总工作簿 → 人工校对 → 重新生成随包 JSON。`Coverage` 和 `TranslationReport` 分别提供缺失文本统计与提示框问题报告。
+- **跨版本兼容**：两个 Minecraft 版本共用实现，通过反射回退和可选 Mixin 钩子兼容，不维护两套版本源码。
+
+## 关键目录
+
+| 路径 | 用途与修改注意事项 |
+|---|---|
+| `src/main26/java/com/npctranslator/` | 实际生效的初始化、翻译服务、匹配器及缓存实现。 |
+| `src/main26/java/com/npctranslator/mixin/` | 运行时拦截；修改时保留目标方法描述符和跨版本兼容。 |
+| `src/main26/java/com/npctranslator/config/` | 配置持久化、YACL 设置界面及 ModMenu 集成。 |
+| `src/main26/resources/assets/hypixel-npc-and-items-translate/` | `defaults/` 存放翻译数据，`lang/` 存放模组界面本地化文本。 |
+| `data/`、`tools/` | 校对工作簿、修正数据及生成脚本；遵守下文的数据再生成规则。 |
+| `docs/` | 采集和发布流程；翻译编写参考另见 `tools/retranslate/`。 |
+
+`build.gradle` 仅选用 `src/main26/java` 和 `src/main26/resources`。`src/client/` 是未参与当前构建的 Fabric 示例代码，不要在其中实现功能。
+
+## 开发命令
+
+从仓库根目录执行，构建和运行工具版本见后文。
+
+```powershell
+# Windows PowerShell；cmd.exe 中可省略 .\ 前缀
+.\gradlew.bat build "-PmcTarget=26.2"
+.\gradlew.bat build "-PmcTarget=26.3"
+```
+
+POSIX 环境使用 `./gradlew`，参数相同。默认目标为 `26.3`。产物路径为 `build/libs/npc_translator_skyblock_zh-<mod_version>+mc<target>.jar`，不要安装 `-sources.jar`。
+
+- **Windows 一键构建**：执行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1` 或运行 `一键编译.bat`。脚本可能下载 Temurin 25 至 `jdk/`，读取系统代理，依次清理并构建两个目标，再将 jar 复制到仓库的上一级目录。
+- **运行模组**：将对应版本的 jar 安装到 Fabric 客户端，并安装 Fabric API、YACL 和 ModMenu。原版 NPC & Items Translator 与本项目共用模组 ID，需先移除。使用 `Z` 或 `/translate` 打开设置。
+- **测试与 lint**：`gradlew engineTest` 运行纯 JDK 调度器行为回归，并由 `check`／`build` 调用。未配置 lint。开发客户端可用 `.\gradlew.bat runClient "-PmcTarget=26.2"`（或 `26.3`）启动；不使用游戏启动器的账号和配置。Gradle 工具链受阻时，可按 `README.md` 的 `javac`／`java` 命令独立运行回归。
+
+数据维护使用 Python 3；工作簿导入、汇总依赖 `openpyxl`，缺少时可执行 `python -m pip install openpyxl`。
+
+```text
+python tools/import_terms.py data/SkyBlock术语表.xlsx
+python tools/merge_collected.py <玩家TSV专用目录> -o data/收集汇总.xlsx
+# 先填写汇总工作簿中的“校对译名”，再导入：
+python tools/import_terms.py data/SkyBlock术语表.xlsx data/收集汇总.xlsx
+python tools/export_skyblockzh.py <SkyBlockZH根目录> <已存在的输出目录>
+```
+
+务必显式传入工作簿，否则 `import_terms.py` 默认使用社区版。汇总脚本递归扫描 TSV，不要将仓库根目录作为输入，以免误读术语参考表。导出脚本会覆盖术语表、短语库，且不会创建输出目录。这些生成脚本会直接写入文件，没有试运行模式。
+
+## 代码约定与常见模式
+
+- **格式与命名**：沿用相邻 Java 代码风格，当前未配置格式化工具。类名使用 `PascalCase`，方法和字段使用 `camelCase`，常量使用 `UPPER_SNAKE_CASE`；Mixin 辅助方法常用 `npctranslator$` 前缀。可沿用中文注释和翻译元数据。
+- **状态与依赖**：主要使用静态工具类和全局状态，包括 `ModConfig.INSTANCE`、并发缓存及持久化词典；未配置依赖注入容器。复用现有服务，遵守配置加载、重载边界。
+- **异步与错误处理**：联网翻译统一由 engine 的虚拟线程消费者执行；提交前捕获 `ThreadLocal` 菜单／聊天上下文，在消费者中安装并于 `finally` 清理。退避不得占槽位，取消执行中任务不能提前释放槽位。通过 `Minecraft.execute` 更新界面，异步处理前复制正在使用的提示行列表。保留原文的回退行为不等于吞掉调度错误。
+- **格式不变量**：保留 `§` 格式码、私用区字符、图标、数字占位符、换行布局及点击/悬停事件。使用 `TranslationUtil.placeholdersMatch` 校验占位符集合；提示词、缓存键和文本还原必须使用一致的归一化逻辑。
+- **规则作用域**：优先使用 `ScopedNames`、`RuntimeText`、`HudText` 等场景限定规则，不做全局单词替换。不得翻译真实玩家名，也不要修改其他模组底层的 Tab 数据。
+- **兼容与匹配**：保留两个目标版本的反射回退和可选 `require = 0` Mixin。修改共用匹配语义时，同步检查 `PhraseMatcher` 与 `ShardPhraseMatcher`。
+- **数据维护**：修改 `data/SkyBlock术语表.xlsx` 或持久化修正文件 `data/术语表修正.json` 后重新生成。不要手改生成文件 `table_names.json`、`table_lines.json`、`vanilla_names.json`。导入还会重写附魔数据并更新受保护名称，直接修改可能丢失；其他场景数据按各自格式维护，并非全部由同一个脚本生成。
+- **换行与敏感信息**：按 `.gitattributes` 保留 `/gradlew` 的 LF 和 `*.bat` 的 CRLF。不要提交本地 `build/`、`run/`、`jdk/` 或密钥；游戏配置 `config/npc_translator.json` 包含 API Key。
+
+## 重要文件
+
+- `src/main26/resources/fabric.mod.json`：客户端和 ModMenu 入口、模组 ID `hypixel-npc-and-items-translate`、依赖及版本占位字段。与 `npc_translator.mixins.json`、对应实现类保持一致。
+- `build.gradle`、`gradle.properties`、`gradle-26.2.properties`、`gradle-26.3.properties`、`gradle/wrapper/gradle-wrapper.properties`：源码选择、公共和分版本依赖、发布版本及 wrapper 配置。
+- `.github/workflows/build.yml`、`docs/RELEASING.md`：构建和发布矩阵。发布时更新 `mod_version`、`CHANGELOG.md`，并保证 `v<version>` 标签一致；两个目标均构建成功后才能发布。
+- `docs/COLLECTING.md`：采集、校对及隐私说明；分享采集数据前检查系统消息中的玩家姓名。
+- `LICENSE`、`NOTICE.md`：项目和语料采用 GPL-3.0，保留上游 MIT 声明；两个文件都会打入 jar。
+
+## 运行环境与工具偏好
+
+- 编译和客户端验证使用 JDK 25，Java source/target/release 与 `fabric.mod.json` 最低 Java 版本均为 25。
+- 优先使用仓库自带的 Gradle wrapper，而非任意全局 Gradle。Minecraft 26.x 未混淆，项目禁用了重映射；Fabric 依赖使用 `implementation`，不要套用旧版 `modImplementation` 写法。
+- wrapper 固定为带 SHA-256 校验的 Gradle 9.6.0，满足 Loom 1.17.12 的插件 API 9.5.0 要求。Fabric Loader 使用 0.20.1（旧版 0.19.3 的 MixinExtras 0.5.4 在开发客户端中出现过类型转换异常）。YACL 按目标版本选用 Fabric 版，不要恢复 1.21.4 NeoForge 编译依赖；`gradlew runClient "-PmcTarget=26.2"`／`26.3` 使用仓库内独立 `run/` 目录。PowerShell 中 `-PmcTarget` 参数需要引号。`--version` 成功不等于可以构建。
+- Python 工具没有已提交的依赖清单或锁文件，`openpyxl` 未固定版本。现有工作流为 Java/Python，不要无故引入 Node/Bun 工具链。
+
+## 测试与质量保障
+
+`src/test/java/com/npctranslator/engine/TranslationEngineTest.java` 是不依赖测试框架的行为回归入口，覆盖 FIFO、并发热更新、自动升降、退避、证书错误不重试、取消及队列容量。Gradle 的 `engineTest`（不是默认测试发现机制）负责执行，且已接入 `check`。未配置 lint 或代码覆盖率门槛。游戏内 `/translate coverage` 统计的是翻译覆盖率，不是代码测试覆盖率。调度日志使用 `[NPCTranslator-Engine]` 前缀，禁止添加任务正文、密钥或完整 URL。
+
+修改代码或数据后，在工具链兼容的前提下构建两个目标，并分别使用对应 Minecraft 客户端验证改动场景。重点检查：纯本地模式不请求 AI，动态数字不会残留旧值，提示框换行和颜色正常，聊天点击/悬停行为保留，真实玩家名不变。物品或整页翻译变更需测试 `N`、`V`、`M` 及重新打开菜单，确认无渲染卡顿或 Mixin 错误。
+
+具体诊断入口：
+
+- `/translate debug`：查看 `logs/latest.log`。
+- `/translate coverage`：查看 `config/npc_translator_missing.tsv`。
+- `F8` 或 `/translate report <备注>`：查看 `config/npc_translator_reports.txt`。
+
+生成数据变更需检查生成差异和占位符保留情况；采集表中未填写“校对译名”或占位符不匹配的行会跳过。交付时明确说明构建阻塞和未执行的客户端场景，不得将未验证内容描述为 QA 已通过。

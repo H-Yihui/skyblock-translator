@@ -4,7 +4,11 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.npctranslator.client.ClientAccess;
+import com.npctranslator.text.ComponentFormatting;
+import com.npctranslator.tts.TextToSpeech;
 import com.npctranslator.config.ModConfig;
+import com.npctranslator.engine.TranslationEngine;
 import com.npctranslator.mixin.ChatHudAccessor;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -22,7 +26,6 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.TextColor;
 import net.minecraft.ChatFormatting;
 
 import java.net.URI;
@@ -36,6 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class NPCTranslatorClient implements ClientModInitializer {
 
     private static ModConfig config;
+    private static final TranslationEngine TRANSLATION_ENGINE = TranslationEngine.INSTANCE;
     private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
     private static final Gson GSON = new Gson();
     public static KeyMapping keyTranslateGoogle;
@@ -63,10 +67,6 @@ public class NPCTranslatorClient implements ClientModInitializer {
     private static final Map<String, String> MESSAGE_ID_TO_BASE64 = new ConcurrentHashMap<>();
     private static final Set<String> TOGGLED_THIS_TICK = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
-    // ── TTS Queue (prevents audio overlap) ──────────────────────────────────────
-    private static final java.util.concurrent.LinkedBlockingQueue<String> TTS_QUEUE =
-            new java.util.concurrent.LinkedBlockingQueue<>(50);
-    private static volatile boolean TTS_RUNNER_STARTED = false;
     
     private static final Set<String> ACTIVE_TRANSLATED_ITEMS = Collections.newSetFromMap(new ConcurrentHashMap<>());
     public static boolean googleJustPressed = false;
@@ -85,68 +85,6 @@ public class NPCTranslatorClient implements ClientModInitializer {
     private static boolean lastRevertState = false;
     private static long animationTick = 0;
 
-    private static ChatComponent getChatComponent(Minecraft client) {
-        try {
-            // Try 26.1
-            java.lang.reflect.Method getChat = client.gui.getClass().getMethod("getChat");
-            return (ChatComponent) getChat.invoke(client.gui);
-        } catch (Exception e) {
-            try {
-                // Try 26.2
-                java.lang.reflect.Field hudField = client.gui.getClass().getField("hud");
-                Object hud = hudField.get(client.gui);
-                java.lang.reflect.Method getChat = hud.getClass().getMethod("getChat");
-                return (ChatComponent) getChat.invoke(hud);
-            } catch (Exception ex) {
-                ex.printStackTrace();
-                return null;
-            }
-        }
-    }
-
-    public static void setScreen(Minecraft client, Screen screen) {
-        if (client == null) return;
-        try {
-            // Try 1.21.11 and 26.1
-            java.lang.reflect.Method setScreenMethod = client.getClass().getMethod("setScreen", Screen.class);
-            setScreenMethod.invoke(client, screen);
-        } catch (NoSuchMethodException e) {
-            try {
-                // Try 26.2 and 26.3
-                java.lang.reflect.Method setScreenMethod = client.gui.getClass().getMethod("setScreen", Screen.class);
-                setScreenMethod.invoke(client.gui, screen);
-            } catch (NoSuchMethodException ex) {
-                try {
-                    // Try 26.3 setScreenAndShow
-                    java.lang.reflect.Method setScreenMethod = client.getClass().getMethod("setScreenAndShow", Screen.class);
-                    setScreenMethod.invoke(client, screen);
-                } catch (Exception ex2) {
-                    ex2.printStackTrace();
-                }
-            } catch (Exception ex) {
-                ex.printStackTrace();
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-    }
-
-    public static Screen getScreen(Minecraft client) {
-        try {
-            // Try 1.21.11 and 26.1
-            java.lang.reflect.Field screenField = client.getClass().getField("screen");
-            return (Screen) screenField.get(client);
-        } catch (Exception e) {
-            try {
-                // Try 26.2
-                java.lang.reflect.Method screenMethod = client.gui.getClass().getMethod("screen");
-                return (Screen) screenMethod.invoke(client.gui);
-            } catch (Exception ex) {
-                ex.printStackTrace();
-                return null;
-            }
-        }
-    }
 
     private static boolean isKeyCurrentlyDown(KeyMapping keyMapping) {
         if (keyMapping == null || keyMapping.isUnbound()) return false;
@@ -177,15 +115,30 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        // 按原有顺序初始化服务，再注册各类客户端回调。
+        initializeServices();
+        registerKeyBindingsAndScreenHooks();
+        registerChatHandler();
+        registerTickHandler();
+        registerConnectionHandlers();
+        registerCommands();
+    }
+
+    /** 加载配置与本地数据，并启动 HUD 翻译和语音等后台服务。 */
+    private static void initializeServices() {
         TranslationDictionary.load();
         ModConfig.load();
-        config = ModConfig.INSTANCE;
+        reloadConfig();
         Glossary.ensureFile();
         dataSource = source();
         PhraseBook.loadAsync();
         HudTranslator.init();
-        startTtsRunner();
+        TextToSpeech.start();
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(client -> TRANSLATION_ENGINE.close());
+    }
 
+    /** 注册本模组按键，并在容器界面初始化后挂上整页翻译进度绘制。 */
+    private static void registerKeyBindingsAndScreenHooks() {
         net.minecraft.client.KeyMapping.Category customCategory = net.minecraft.client.KeyMapping.Category.MISC;
         try {
             // Try all possible names for ResourceLocation/Identifier depending on mapping (Fabric vs NeoForge/Mojmap)
@@ -277,7 +230,10 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 finalCategory
         );
         KeyMappingHelper.registerKeyMapping(menuKey);
+    }
 
+    /** 接收游戏消息：固定译文优先，其次已存译文，最后才排队翻译。 */
+    private static void registerChatHandler() {
         ClientReceiveMessageEvents.MODIFY_GAME.register((text, overlay) -> {
             if (!overlay) TextCollector.record(TextCollector.CHAT, "", text); // action bar is recorded by the Hud hook
             if (!config.enabled) return text;
@@ -330,9 +286,9 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
             if (!shouldAutoTranslate && config.enableTts) {
                 if (config.ttsMode == ModConfig.TtsMode.ALL_CHAT) {
-                    speakText(rawText);
+                    TextToSpeech.speak(rawText);
                 } else if (config.ttsMode == ModConfig.TtsMode.NPC_ONLY && (rawText.contains("[NPC] ") || rawText.contains("NPC"))) {
-                    speakText(rawText);
+                    TextToSpeech.speak(rawText);
                 }
             }
 
@@ -352,7 +308,10 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 return Component.empty().append(translateButton).append(" ").append(originalMessage);
             }
         });
+    }
 
+    /** 每帧读取按键状态，处理设置界面、整页翻译和单物品翻译。 */
+    private static void registerTickHandler() {
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
             boolean pGoogle = isKeyCurrentlyDown(keyTranslateGoogle);
             googleJustPressed = pGoogle && !lastGoogleState;
@@ -397,7 +356,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             boolean menuJust = pMenu && !lastMenuState;
             lastMenuState = pMenu;
             if (menuJust) {
-                Screen cur = getScreen(client);
+                Screen cur = ClientAccess.getScreen(client);
                 if (cur instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>
                         && !(cur.getFocused() instanceof net.minecraft.client.gui.components.EditBox)) {
                     // close the menu properly (tells the server) before showing our settings
@@ -406,18 +365,22 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 }
             }
         });
+    }
 
+    /** 进服时检查更新并显示欢迎页；断线时取消引擎任务并清理物品缓存。 */
+    private static void registerConnectionHandlers() {
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             UpdateChecker.onJoin(client);
             if (!config.hasSeenWelcomeScreen) {
-            client.execute(() -> {
-                    setScreen(client, new com.npctranslator.gui.WelcomeScreen());
+                client.execute(() -> {
+                    ClientAccess.setScreen(client, new com.npctranslator.gui.WelcomeScreen());
                 });
             }
         });
 
         // Oyun kapanınca (sunucudan ayrılınca) sözlüğü sil
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            TRANSLATION_ENGINE.cancelAll();
             // 中文增强版：默认不再删除词典，只有勾选了 clearDictOnDisconnect 才删
             if (config != null && config.clearDictOnDisconnect) {
                 TranslationDictionary.clear();
@@ -427,7 +390,10 @@ public class NPCTranslatorClient implements ClientModInitializer {
             ACTIVE_TRANSLATED_ITEMS.clear();
             REVERTED_ITEMS.clear();
         });
+    }
 
+    /** 注册 /translate 的全部子命令，输出与清理行为保持原样。 */
+    private static void registerCommands() {
         net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register((com.mojang.brigadier.builder.LiteralArgumentBuilder) com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("translate")
                 .executes(context -> {
@@ -595,7 +561,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         config.groqApiKey = apiKey;
         ModConfig.save();
         client.execute(() -> {
-            ChatComponent chat = getChatComponent(client);
+            ChatComponent chat = ClientAccess.getChatComponent(client);
             if (chat != null) chat.addClientSystemMessage(
                     Component.translatable("npctranslator.key_saved").withStyle(ChatFormatting.GREEN));
         });
@@ -606,17 +572,21 @@ public class NPCTranslatorClient implements ClientModInitializer {
         if (client != null) {
             client.execute(() -> {
                 Screen screen = new com.npctranslator.gui.HubScreen();
-                setScreen(client, screen);
+                ClientAccess.setScreen(client, screen);
             });
         }
     }
 
     public static void reloadConfig() {
         config = ModConfig.INSTANCE;
+        config.validate();
+        TRANSLATION_ENGINE.configure(new TranslationEngine.Settings(
+                config.concurrencyMode, config.translationConcurrency, config.timeoutBackoffMode,
+                config.timeoutRetries, config.timeoutBackoffMillis));
     }
 
     private static void replaceMessageInChat(Minecraft client, String searchMarker, Component newMessage) {
-        ChatComponent chatHud = getChatComponent(client);
+        ChatComponent chatHud = ClientAccess.getChatComponent(client);
         if (chatHud == null) return;
         ChatHudAccessor accessor = (ChatHudAccessor) chatHud;
         List<GuiMessage> messages = accessor.getMessages();
@@ -672,124 +642,6 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return sb.toString();
     }
 
-    // Hardcoded § code -> ChatFormatting map (avoids byCode() which may not exist in all MC versions)
-    private static final java.util.Map<Character, ChatFormatting> CODE_TO_FORMAT = new java.util.HashMap<>();
-    // Color RGB -> § code map for textToFormattedString
-    private static final java.util.Map<Integer, Character> COLOR_TO_CODE = new java.util.HashMap<>();
-    static {
-        CODE_TO_FORMAT.put('0', ChatFormatting.BLACK);
-        CODE_TO_FORMAT.put('1', ChatFormatting.DARK_BLUE);
-        CODE_TO_FORMAT.put('2', ChatFormatting.DARK_GREEN);
-        CODE_TO_FORMAT.put('3', ChatFormatting.DARK_AQUA);
-        CODE_TO_FORMAT.put('4', ChatFormatting.DARK_RED);
-        CODE_TO_FORMAT.put('5', ChatFormatting.DARK_PURPLE);
-        CODE_TO_FORMAT.put('6', ChatFormatting.GOLD);
-        CODE_TO_FORMAT.put('7', ChatFormatting.GRAY);
-        CODE_TO_FORMAT.put('8', ChatFormatting.DARK_GRAY);
-        CODE_TO_FORMAT.put('9', ChatFormatting.BLUE);
-        CODE_TO_FORMAT.put('a', ChatFormatting.GREEN);
-        CODE_TO_FORMAT.put('b', ChatFormatting.AQUA);
-        CODE_TO_FORMAT.put('c', ChatFormatting.RED);
-        CODE_TO_FORMAT.put('d', ChatFormatting.LIGHT_PURPLE);
-        CODE_TO_FORMAT.put('e', ChatFormatting.YELLOW);
-        CODE_TO_FORMAT.put('f', ChatFormatting.WHITE);
-        CODE_TO_FORMAT.put('k', ChatFormatting.OBFUSCATED);
-        CODE_TO_FORMAT.put('l', ChatFormatting.BOLD);
-        CODE_TO_FORMAT.put('m', ChatFormatting.STRIKETHROUGH);
-        CODE_TO_FORMAT.put('n', ChatFormatting.UNDERLINE);
-        CODE_TO_FORMAT.put('o', ChatFormatting.ITALIC);
-        CODE_TO_FORMAT.put('r', ChatFormatting.RESET);
-        // Build color code lookup
-        int[] colorCodes = {0x000000,0x0000AA,0x00AA00,0x00AAAA,0xAA0000,0xAA00AA,0xFFAA00,0xAAAAAA,0x555555,0x5555FF,0x55FF55,0x55FFFF,0xFF5555,0xFF55FF,0xFFFF55,0xFFFFFF};
-        char[] chars =    {'0','1','2','3','4','5','6','7','8','9','a','b','c','d','e','f'};
-        for (int i = 0; i < colorCodes.length; i++) COLOR_TO_CODE.put(colorCodes[i], chars[i]);
-    }
-    // Color ChatFormatting set for quick lookup
-    private static final java.util.Set<ChatFormatting> COLOR_FORMATS = new java.util.HashSet<>(java.util.Arrays.asList(
-        ChatFormatting.BLACK, ChatFormatting.DARK_BLUE, ChatFormatting.DARK_GREEN, ChatFormatting.DARK_AQUA,
-        ChatFormatting.DARK_RED, ChatFormatting.DARK_PURPLE, ChatFormatting.GOLD, ChatFormatting.GRAY,
-        ChatFormatting.DARK_GRAY, ChatFormatting.BLUE, ChatFormatting.GREEN, ChatFormatting.AQUA,
-        ChatFormatting.RED, ChatFormatting.LIGHT_PURPLE, ChatFormatting.YELLOW, ChatFormatting.WHITE
-    ));
-
-    public static String textToFormattedString(Component text) {
-        StringBuilder sb = new StringBuilder();
-        text.visit((style, string) -> {
-            // Apply color
-            if (style != null && style.getColor() != null) {
-                int rgb = style.getColor().getValue() & 0xFFFFFF;
-                Character c = COLOR_TO_CODE.get(rgb);
-                if (c != null) sb.append('\u00A7').append(c);
-            }
-            // Apply decorations
-            if (style != null) {
-                if (style.isBold()) sb.append("\u00A7l");
-                if (style.isItalic()) sb.append("\u00A7o");
-                if (style.isUnderlined()) sb.append("\u00A7n");
-                if (style.isStrikethrough()) sb.append("\u00A7m");
-                if (style.isObfuscated()) sb.append("\u00A7k");
-            }
-            sb.append(string);
-            sb.append("\u00A7r"); // Reset to prevent bleeding
-            return java.util.Optional.empty();
-        }, net.minecraft.network.chat.Style.EMPTY);
-        return sb.toString();
-    }
-
-    public static MutableComponent formattedStringToText(String formatted) {
-        MutableComponent result = Component.empty();
-        StringBuilder current = new StringBuilder();
-        ChatFormatting currentColor = null;
-        boolean bold = false, italic = false, underline = false, strikethrough = false, obfuscated = false;
-
-        for (int i = 0; i < formatted.length(); i++) {
-            if (formatted.charAt(i) == '\u00A7' && i + 1 < formatted.length()) {
-                // Flush current segment
-                if (current.length() > 0) {
-                    MutableComponent segment = Component.literal(current.toString());
-                    applyStyle(segment, currentColor, bold, italic, underline, strikethrough, obfuscated);
-                    result.append(segment);
-                    current.setLength(0);
-                }
-                char code = Character.toLowerCase(formatted.charAt(i + 1));
-                ChatFormatting fmt = CODE_TO_FORMAT.get(code);
-                if (fmt != null) {
-                    if (COLOR_FORMATS.contains(fmt)) {
-                        currentColor = fmt;
-                        bold = false; italic = false; underline = false; strikethrough = false; obfuscated = false;
-                    } else if (fmt == ChatFormatting.RESET) {
-                        currentColor = null;
-                        bold = false; italic = false; underline = false; strikethrough = false; obfuscated = false;
-                    } else if (fmt == ChatFormatting.BOLD) bold = true;
-                    else if (fmt == ChatFormatting.ITALIC) italic = true;
-                    else if (fmt == ChatFormatting.UNDERLINE) underline = true;
-                    else if (fmt == ChatFormatting.STRIKETHROUGH) strikethrough = true;
-                    else if (fmt == ChatFormatting.OBFUSCATED) obfuscated = true;
-                }
-                i++; // skip code char
-            } else {
-                current.append(formatted.charAt(i));
-            }
-        }
-        // Flush remaining
-        if (current.length() > 0) {
-            MutableComponent segment = Component.literal(current.toString());
-            applyStyle(segment, currentColor, bold, italic, underline, strikethrough, obfuscated);
-            result.append(segment);
-        }
-        return result;
-    }
-
-    private static void applyStyle(MutableComponent text, ChatFormatting color, boolean bold, boolean italic, boolean underline, boolean strikethrough, boolean obfuscated) {
-        Style s = Style.EMPTY;
-        if (color != null) s = s.applyFormat(color);
-        if (bold) s = s.applyFormat(ChatFormatting.BOLD);
-        if (italic) s = s.applyFormat(ChatFormatting.ITALIC);
-        if (underline) s = s.applyFormat(ChatFormatting.UNDERLINE);
-        if (strikethrough) s = s.applyFormat(ChatFormatting.STRIKETHROUGH);
-        if (obfuscated) s = s.applyFormat(ChatFormatting.OBFUSCATED);
-        text.withStyle(s);
-    }
 
     public static void handleTranslation(String msgId) {
         reloadConfig();
@@ -808,15 +660,15 @@ public class NPCTranslatorClient implements ClientModInitializer {
         } catch (Exception e) { return; }
 
         if (config.chatTranslationProvider == ModConfig.TranslationProvider.GROQ && (config.groqApiKey == null || config.groqApiKey.isEmpty())) {
-            client.execute(() -> { ChatComponent c = getChatComponent(client); if(c!=null) c.addClientSystemMessage(Component.translatable("npctranslator.error.config").withStyle(ChatFormatting.RED)); });
+            client.execute(() -> { ChatComponent c = ClientAccess.getChatComponent(client); if(c!=null) c.addClientSystemMessage(Component.translatable("npctranslator.error.config").withStyle(ChatFormatting.RED)); });
             return;
         }
         if (config.chatTranslationProvider == ModConfig.TranslationProvider.GEMINI && (config.geminiApiKey == null || config.geminiApiKey.isEmpty())) {
-            client.execute(() -> { ChatComponent c = getChatComponent(client); if(c!=null) c.addClientSystemMessage(Component.translatable("npctranslator.error.config").withStyle(ChatFormatting.RED)); });
+            client.execute(() -> { ChatComponent c = ClientAccess.getChatComponent(client); if(c!=null) c.addClientSystemMessage(Component.translatable("npctranslator.error.config").withStyle(ChatFormatting.RED)); });
             return;
         }
         if (config.chatTranslationProvider == ModConfig.TranslationProvider.CUSTOM && !isCustomConfigured()) {
-            client.execute(() -> { ChatComponent c = getChatComponent(client); if(c!=null) c.addClientSystemMessage(Component.translatable("npctranslator.error.custom_config").withStyle(ChatFormatting.RED)); });
+            client.execute(() -> { ChatComponent c = ClientAccess.getChatComponent(client); if(c!=null) c.addClientSystemMessage(Component.translatable("npctranslator.error.custom_config").withStyle(ChatFormatting.RED)); });
             return;
         }
 
@@ -839,7 +691,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 // Convert original message to §-coded string to preserve colors
                 Component originalMsg = ORIGINAL_MESSAGES.get(msgId);
                 if (originalMsg != null) {
-                    tempFormattedInput = textToFormattedString(originalMsg);
+                    tempFormattedInput = ComponentFormatting.textToFormattedString(originalMsg);
                     // Extract click event
                     if (originalMsg.getStyle() != null && originalMsg.getStyle().getClickEvent() != null) {
                         tempClickEvent = originalMsg.getStyle().getClickEvent();
@@ -864,7 +716,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     for (ChatSegment seg : segments) {
                         String tr = translateSegment(seg.formatted, displayLanguageCode, targetLangName, config.chatTranslationProvider);
                         joined.append(tr);
-                        MutableComponent part = formattedStringToText(tr);
+                        MutableComponent part = ComponentFormatting.formattedStringToText(tr);
                         if (seg.click != null || seg.hover != null) {
                             final ClickEvent ce = seg.click;
                             final HoverEvent he = seg.hover;
@@ -894,7 +746,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 if (config.enableTts) {
                     boolean isNpcMsg = formattedInput.contains("[NPC] ") || formattedInput.contains("NPC");
                     if (config.ttsMode == ModConfig.TtsMode.ALL_CHAT || config.ttsMode == ModConfig.TtsMode.TRANSLATED_ONLY || (config.ttsMode == ModConfig.TtsMode.NPC_ONLY && isNpcMsg)) {
-                        speakText(translatedText);
+                        TextToSpeech.speak(translatedText);
                     }
                 }
 
@@ -904,7 +756,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                         .withHoverEvent(new HoverEvent.ShowText(Component.translatable("npctranslator.hover_revert"))));
 
                 // Parse §-coded translated text back into colored Text
-                MutableComponent translationContent = formattedStringToText(translatedText);
+                MutableComponent translationContent = ComponentFormatting.formattedStringToText(translatedText);
                 if (finalClickEvent != null) {
                     translationContent.withStyle(s -> s.withClickEvent(finalClickEvent));
                 }
@@ -936,7 +788,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     if (tr == null) return null;
                     any = true;
                 }
-                MutableComponent part = formattedStringToText(tr);
+                MutableComponent part = ComponentFormatting.formattedStringToText(tr);
                 if (seg.click != null || seg.hover != null) {
                     final ClickEvent ce = seg.click;
                     final HoverEvent he = seg.hover;
@@ -946,9 +798,9 @@ public class NPCTranslatorClient implements ClientModInitializer {
             }
             if (!any) return null;
         } else {
-            String tr = storedLine(textToFormattedString(text), dictProvider);
+            String tr = storedLine(ComponentFormatting.textToFormattedString(text), dictProvider);
             if (tr == null) return null;
-            body = formattedStringToText(tr);
+            body = ComponentFormatting.formattedStringToText(tr);
             List<ClickEvent> clicks = new ArrayList<>();
             List<HoverEvent> hovers = new ArrayList<>();
             collectEvents(text, clicks, hovers);
@@ -984,7 +836,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             Component originalMsg = ORIGINAL_MESSAGES.get(msgId);
             if (originalMsg != null && config.chatTranslationProvider != null) {
                 String dictProvider = config.chatTranslationProvider.name() + "_CHAT";
-                forgetChatText(textToFormattedString(originalMsg), dictProvider);
+                forgetChatText(ComponentFormatting.textToFormattedString(originalMsg), dictProvider);
                 for (ChatSegment seg : splitByEvents(originalMsg)) forgetChatText(seg.formatted.trim(), dictProvider);
                 TRANSLATION_MEMORY_CACHE.remove(originalMsg.getString());
                 TranslationDictionary.save();
@@ -1020,7 +872,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     private static void unrememberItem(List<Component> tooltip) {
         if (tooltip == null || tooltip.isEmpty()) return;
-        String key = itemNameKey(toFormattedString(tooltip.get(0)));
+        String key = itemNameKey(ComponentFormatting.toFormattedString(tooltip.get(0)));
         if (key != null && TranslationDictionary.has(key, "ITEM_SEEN")) {
             TranslationDictionary.remove(key, "ITEM_SEEN");
             TranslationDictionary.save();
@@ -1029,7 +881,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     private static ModConfig.TranslationProvider rememberedProvider(List<Component> tooltip) {
         if (tooltip == null || tooltip.isEmpty()) return null;
-        String key = itemNameKey(toFormattedString(tooltip.get(0)));
+        String key = itemNameKey(ComponentFormatting.toFormattedString(tooltip.get(0)));
         String v = key == null ? null : TranslationDictionary.get(key, "ITEM_SEEN");
         if (v == null) return null;
         try {
@@ -1044,7 +896,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     private static void forgetTooltipLines(List<Component> tooltip, ModConfig.TranslationProvider provider) {
         for (Component line : tooltip) {
-            String f = toFormattedString(line).trim();
+            String f = ComponentFormatting.toFormattedString(line).trim();
             if (f.isEmpty()) continue;
             TranslationUtil.Template t = config.normalizeNumbers ? TranslationUtil.normalize(f) : TranslationUtil.Template.raw(f);
             TranslationDictionary.remove(t.text, provider.name());
@@ -1151,7 +1003,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             started[0] = true;
             click[0] = ce;
             hover[0] = he;
-            appendFormatted(cur, style, string);
+            ComponentFormatting.appendFormatted(cur, style, string);
             return java.util.Optional.empty();
         }, Style.EMPTY);
         if (started[0]) out.add(new ChatSegment(cur.toString(), click[0], hover[0]));
@@ -1188,21 +1040,6 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return tr;
     }
 
-    private static void appendFormatted(StringBuilder sb, Style style, String string) {
-        if (style != null && style.getColor() != null) {
-            Character c = COLOR_TO_CODE.get(style.getColor().getValue() & 0xFFFFFF);
-            if (c != null) sb.append('\u00A7').append(c);
-        }
-        if (style != null) {
-            if (style.isBold()) sb.append("\u00A7l");
-            if (style.isItalic()) sb.append("\u00A7o");
-            if (style.isUnderlined()) sb.append("\u00A7n");
-            if (style.isStrikethrough()) sb.append("\u00A7m");
-            if (style.isObfuscated()) sb.append("\u00A7k");
-        }
-        sb.append(string);
-        sb.append("\u00A7r");
-    }
 
     // ── 中文增强版：辅助方法 ─────────────────────────────────────────
     /**
@@ -1259,7 +1096,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     private static volatile long lastErrorNotice = 0;
 
     /** Red chat line when a translation fails, at most once every 10 s. */
-    static void notifyTranslationError(Exception e) {
+    public static void notifyTranslationError(Throwable e) {
         long now = System.currentTimeMillis();
         if (now - lastErrorNotice < 10_000L) return;
         lastErrorNotice = now;
@@ -1297,6 +1134,30 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return c.useGameLanguage ? ("the language for locale code: " + langCode) : c.targetLanguage.englishName;
     }
 
+    public static boolean isChatInputTranslationEnabled() {
+        return config != null && config.enabled;
+    }
+
+    public static CompletableFuture<String> translateChatInputAsync(String input) {
+        if (config == null || !config.enabled) {
+            return CompletableFuture.failedFuture(new IllegalStateException("翻译模组未启用"));
+        }
+        if (!aiAllowed()) {
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("当前译文来源不含 AI（设置 → 译文来源），未调用 AI"));
+        }
+        ModConfig.TranslationProvider provider = config.chatTranslationProvider;
+        if (!isProviderUsable(provider)) {
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("聊天输入翻译使用的 API 尚未配置"));
+        }
+        ModConfig.TranslationLanguage target = config.chatInputTargetLanguage != null
+                ? config.chatInputTargetLanguage
+                : ModConfig.TranslationLanguage.ENGLISH;
+        String prompt = TranslationUtil.buildChatInputSystemPrompt(target.englishName, config.customPrompt);
+        return getTranslatedTextAsync(input, target.code, target.englishName, false, provider, prompt);
+    }
+
     /**
      * Fixed (phrase-book) translation of a whole chat message, or null.
      * "[NPC] Name: text" keeps the speaker and translates the text after ": ".
@@ -1308,7 +1169,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         List<HoverEvent> hovers = new ArrayList<>();
         collectEvents(text, clicks, hovers);
         if (clicks.size() > 1) return null;
-        String formatted = textToFormattedString(text);
+        String formatted = ComponentFormatting.textToFormattedString(text);
         String plain = TranslationUtil.stripColorCodes(formatted).trim();
         String result = null;
         if (plain.startsWith("[NPC] ")) {
@@ -1330,7 +1191,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         }
         Coverage.record(formatted, result != null, "聊天");
         if (result == null) return null;
-        MutableComponent comp = formattedStringToText(result);
+        MutableComponent comp = ComponentFormatting.formattedStringToText(result);
         final ClickEvent ce = clicks.isEmpty() ? null : clicks.get(0);
         final HoverEvent he = hovers.isEmpty() ? null : hovers.get(0);
         if (ce != null || he != null) {
@@ -1398,25 +1259,68 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return tr;
     }
 
-    /** Translate a list of lines in one request ("ID|text" batch format). */
-    public static Map<Integer, String> translateBatch(List<String> lines, String langCode, String targetLang, ModConfig.TranslationProvider provider) throws Exception {
-        if (lines.isEmpty()) return new HashMap<>();
-        String translatedContent = getTranslatedText(TranslationUtil.buildBatch(lines), langCode, targetLang, true, provider);
-        return TranslationUtil.parseBatch(translatedContent, lines.size());
+    /** Queue a text batch; only the engine's consumers perform translation I/O. */
+    public static CompletableFuture<Map<Integer, String>> translateBatchAsync(List<String> lines, String langCode,
+            String targetLang, ModConfig.TranslationProvider provider) {
+        if (lines.isEmpty()) return CompletableFuture.completedFuture(new HashMap<>());
+        return getTranslatedTextAsync(TranslationUtil.buildBatch(lines), langCode, targetLang, true, provider)
+                .thenApply(content -> TranslationUtil.parseBatch(content, lines.size()));
     }
 
-    private static String getTranslatedText(String content, String langCode, String langName, boolean isTooltip, ModConfig.TranslationProvider provider) throws Exception {
-        String result = getTranslatedTextRaw(content, langCode, langName, isTooltip, provider);
-        if (provider != ModConfig.TranslationProvider.GOOGLE) {
-            result = TranslationUtil.stripThink(result);
+    public static Map<Integer, String> translateBatch(List<String> lines, String langCode, String targetLang,
+            ModConfig.TranslationProvider provider) throws Exception {
+        return awaitTranslation(translateBatchAsync(lines, langCode, targetLang, provider));
+    }
+
+    private static String getTranslatedText(String content, String langCode, String langName, boolean isTooltip,
+            ModConfig.TranslationProvider provider) throws Exception {
+        return awaitTranslation(getTranslatedTextAsync(content, langCode, langName, isTooltip, provider));
+    }
+
+    private static CompletableFuture<String> getTranslatedTextAsync(String content, String langCode,
+            String langName, boolean isTooltip, ModConfig.TranslationProvider provider) {
+        return getTranslatedTextAsync(content, langCode, langName, isTooltip, provider, null);
+    }
+
+    private static CompletableFuture<String> getTranslatedTextAsync(String content, String langCode,
+            String langName, boolean isTooltip, ModConfig.TranslationProvider provider, String systemPrompt) {
+        String menu = MENU_CONTEXT.get();
+        String chat = CHAT_CONTEXT.get();
+        return TRANSLATION_ENGINE.submit(() -> {
+            MENU_CONTEXT.set(menu);
+            CHAT_CONTEXT.set(chat);
+            try {
+                String result = getTranslatedTextRaw(content, langCode, langName, isTooltip, provider, systemPrompt);
+                return provider == ModConfig.TranslationProvider.GOOGLE ? result : TranslationUtil.stripThink(result);
+            } finally {
+                MENU_CONTEXT.remove();
+                CHAT_CONTEXT.remove();
+            }
+        });
+    }
+
+    private static <T> T awaitTranslation(CompletableFuture<T> task) throws Exception {
+        try {
+            return task.get();
+        } catch (InterruptedException e) {
+            task.cancel(true);
+            Thread.currentThread().interrupt();
+            throw e;
+        } catch (java.util.concurrent.ExecutionException e) {
+            if (e.getCause() instanceof Exception cause) throw cause;
+            if (e.getCause() instanceof Error cause) throw cause;
+            throw new IllegalStateException(e.getCause());
         }
-        return result;
     }
 
-    private static String getTranslatedTextRaw(String content, String langCode, String langName, boolean isTooltip, ModConfig.TranslationProvider provider) throws Exception {
+    private static String getTranslatedTextRaw(String content, String langCode, String langName, boolean isTooltip,
+            ModConfig.TranslationProvider provider, String systemPrompt) throws Exception {
         if (!aiAllowed()) {
             throw new IllegalStateException("当前译文来源不含 AI（设置 → 译文来源），未调用 AI");
         }
+        String requestSystemPrompt = systemPrompt != null
+                ? systemPrompt
+                : buildSystemPrompt(isTooltip, langName, content);
         if (provider == ModConfig.TranslationProvider.GOOGLE) {
             String cacheKey = langCode + ":" + content;
             String cached = TRANSLATION_MEMORY_CACHE.get(cacheKey);
@@ -1507,7 +1411,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 JsonArray messages = new JsonArray();
                 JsonObject systemMessage = new JsonObject();
                 systemMessage.addProperty("role", "system");
-                systemMessage.addProperty("content", buildSystemPrompt(isTooltip, langName, content));
+                systemMessage.addProperty("content", requestSystemPrompt);
                 messages.add(systemMessage);
                 JsonObject userMessage = new JsonObject();
                 userMessage.addProperty("role", "user");
@@ -1539,7 +1443,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             
             JsonObject systemInstruction = new JsonObject();
             JsonObject partsObjSys = new JsonObject();
-            partsObjSys.addProperty("text", buildSystemPrompt(isTooltip, langName, content));
+            partsObjSys.addProperty("text", requestSystemPrompt);
             JsonArray sysParts = new JsonArray();
             sysParts.add(partsObjSys);
             systemInstruction.add("parts", sysParts);
@@ -1605,7 +1509,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 JsonArray messages = new JsonArray();
                 JsonObject systemMessage = new JsonObject();
                 systemMessage.addProperty("role", "system");
-                systemMessage.addProperty("content", buildSystemPrompt(isTooltip, langName, content));
+                systemMessage.addProperty("content", requestSystemPrompt);
                 messages.add(systemMessage);
                 JsonObject userMessage = new JsonObject();
                 userMessage.addProperty("role", "user");
@@ -1650,7 +1554,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 JsonArray messages = new JsonArray();
                 JsonObject systemMessage = new JsonObject();
                 systemMessage.addProperty("role", "system");
-                systemMessage.addProperty("content", buildSystemPrompt(isTooltip, langName, content));
+                systemMessage.addProperty("content", requestSystemPrompt);
                 messages.add(systemMessage);
                 JsonObject userMessage = new JsonObject();
                 userMessage.addProperty("role", "user");
@@ -1692,7 +1596,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             JsonArray messages = new JsonArray();
             JsonObject systemMessage = new JsonObject();
             systemMessage.addProperty("role", "system");
-            systemMessage.addProperty("content", buildSystemPrompt(isTooltip, langName, content));
+            systemMessage.addProperty("content", requestSystemPrompt);
             messages.add(systemMessage);
             JsonObject userMessage = new JsonObject();
             userMessage.addProperty("role", "user");
@@ -1783,10 +1687,10 @@ public class NPCTranslatorClient implements ClientModInitializer {
         int h;
         try {
             StringBuilder sb = new StringBuilder();
-            sb.append(toFormattedString(stack.getHoverName()));
+            sb.append(ComponentFormatting.toFormattedString(stack.getHoverName()));
             net.minecraft.world.item.component.ItemLore lore = stack.get(net.minecraft.core.component.DataComponents.LORE);
             if (lore != null) for (Component l : lore.lines()) {
-                sb.append('\n').append(OrderBookText.cacheLine(toFormattedString(l)));
+                sb.append('\n').append(OrderBookText.cacheLine(ComponentFormatting.toFormattedString(l)));
             }
             // numbers left out: Bazaar prices and countdowns change all the time, the item stays the same;
             // except for shards, whose effect values change with the level (see ShardTooltipTranslator)
@@ -1843,7 +1747,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     public static String currentMenu() {
         try {
-            return menuKey(getScreen(Minecraft.getInstance()));
+            return menuKey(ClientAccess.getScreen(Minecraft.getInstance()));
         } catch (Throwable t) {
             return null;
         }
@@ -1958,7 +1862,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         // text collection does not depend on any translation setting
         if (config != null && collectEnabled() && ++collectTick % 20 == 0) {
             try {
-                if (getScreen(client) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> cs) collectMenu(client, cs);
+                if (ClientAccess.getScreen(client) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> cs) collectMenu(client, cs);
             } catch (Throwable t) {
                 HudTranslator.debugLog("menu collect: " + t);
             }
@@ -1966,7 +1870,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         if (config == null || !config.enabled) return;
         boolean scan = config.autoTranslatePage && ++pageScanTick % 10 == 0;
         if (!pressed && !scan) return;
-        if (!(getScreen(client) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen)
+        if (!(ClientAccess.getScreen(client) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen)
                 || client.player == null || client.level == null) {
             lastPageSignature = 0;
             return;
@@ -2007,7 +1911,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             String where = menu != null ? menu : "背包";
             List<String> lines = new ArrayList<>(tooltip.size());
             for (int i = 0; i < tooltip.size(); i++) {
-                String f = toFormattedString(tooltip.get(i)).trim();
+                String f = ComponentFormatting.toFormattedString(tooltip.get(i)).trim();
                 lines.add(f);
                 if (!f.isEmpty()) TextCollector.record(i == 0 ? TextCollector.ITEM_NAME : TextCollector.ITEM_LINE, where, f, null);
             }
@@ -2064,7 +1968,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             }
             List<String> lines = new ArrayList<>(tooltip.size());
             for (int i = 0; i < tooltip.size(); i++) {
-                String f = toFormattedString(tooltip.get(i)).trim();
+                String f = ComponentFormatting.toFormattedString(tooltip.get(i)).trim();
                 lines.add(f);
                 if (f.isEmpty()) continue;
                 // Deduplication and the first translation lookup happen on the collector worker.
@@ -2140,7 +2044,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             List<String> lines = new ArrayList<>(tooltip.size());
             boolean any = false;
             for (Component c : tooltip) {
-                String f = toFormattedString(c).trim();
+                String f = ComponentFormatting.toFormattedString(c).trim();
                 lines.add(f);
                 if (!any && !f.isEmpty() && TranslationUtil.needsTranslation(f)) any = true;
             }
@@ -2172,7 +2076,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     ItemLines.collectMissing(plan, provider, menu, missing);
                 }
                 pageLinesTotal = missing.size();
-                if (!missing.isEmpty()) ItemLines.translateMissing(missing, provider, 25, 3, pageLinesDone::addAndGet, menu);
+                if (!missing.isEmpty()) ItemLines.translateMissing(missing, provider, 25, pageLinesDone::addAndGet, menu);
                 for (Map.Entry<String, ItemLines.Plan> e : plans.entrySet()) {
                     String key = e.getKey();
                     ItemLines.Result r = ItemLines.assemble(e.getValue(), provider, null, menu);
@@ -2214,7 +2118,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         if (mode == ModConfig.EnchantHintMode.OFF || tooltip.isEmpty()) return;
         if (mode == ModConfig.EnchantHintMode.SHIFT && !isShiftDown()) return;
         try {
-            String en = TranslationUtil.stripColorCodes(toFormattedString(stack.getHoverName())).trim();
+            String en = TranslationUtil.stripColorCodes(ComponentFormatting.toFormattedString(stack.getHoverName())).trim();
             String base = TableNames.baseName(en);
             if (base == null) return;
             if (tooltip.get(0).getString().trim().equals(en)) return; // the name is still in English
@@ -2301,7 +2205,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             String plain = line.getString();
             boolean grid = HudTranslator.isGrid(line); // Skyblocker price table rows: text lives in the cells
             if (!grid && (plain.isBlank() || own.contains(plain))) continue;
-            if (HudTranslator.debug) HudTranslator.debugLog("item hook, mod line: " + toFormattedString(line));
+            if (HudTranslator.debug) HudTranslator.debugLog("item hook, mod line: " + ComponentFormatting.toFormattedString(line));
             Component t = HudTranslator.modText(line);
             if (t != null) {
                 tooltip.set(i, t);
@@ -2332,7 +2236,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 for (Component line : out) {
                     sb.append("\n    ").append(MOD_TRANSLATED.contains(line) ? "[done] " : HudTranslator.isGrid(line) ? "[grid] "
                             : known.contains(line.getString()) ? "[item] " : "[mod]  ")
-                      .append(toFormattedString(line));
+                      .append(ComponentFormatting.toFormattedString(line));
                 }
                 HudTranslator.debugLog(sb.toString());
             }
@@ -2516,10 +2420,10 @@ public class NPCTranslatorClient implements ClientModInitializer {
                         List<Component> rebuilt = new ArrayList<>(tooltip.size());
                         List<String> unmatched = null;
                         for (Component line : tooltip) {
-                            String key = toFormattedString(line).trim();
+                            String key = ComponentFormatting.toFormattedString(line).trim();
                             String priceLevel = OrderBookText.translate(key);
                             if (priceLevel != null) {
-                                rebuilt.add(parseColorCodes(priceLevel));
+                                rebuilt.add(ComponentFormatting.parseColorCodes(priceLevel));
                                 continue;
                             }
                             List<Component> repl = lineMap.get(key);
@@ -2528,7 +2432,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                 // number-free template is already in the dictionary -> use it right away.
                                 String byTemplate = templateTranslation(key, provider);
                                 if (byTemplate != null) {
-                                    List<Component> c = List.of(parseColorCodes(byTemplate));
+                                    List<Component> c = List.of(ComponentFormatting.parseColorCodes(byTemplate));
                                     if (lineMap.size() < 400) lineMap.put(key, c);
                                     rebuilt.addAll(c);
                                     continue;
@@ -2601,8 +2505,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
         if (!isTranslated && config.usePhrasebook && ACTIVE_TRANSLATED_ITEMS.contains(cacheKey)
                 && !REVERTED_ITEMS.contains(cacheKey)) {
             for (int i = 0; i < tooltip.size(); i++) {
-                String level = OrderBookText.translate(toFormattedString(tooltip.get(i)));
-                if (level != null) tooltip.set(i, parseColorCodes(level));
+                String level = OrderBookText.translate(ComponentFormatting.toFormattedString(tooltip.get(i)));
+                if (level != null) tooltip.set(i, ComponentFormatting.parseColorCodes(level));
             }
         }
         renderShortcutsFooter(tooltip, isTranslated, PENDING_ITEMS.contains(cacheKey), cacheKey);
@@ -2713,11 +2617,11 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 if (map != null) {
                     for (Map.Entry<String, String> e : done.entrySet()) {
                         List<Component> out = new ArrayList<>();
-                        for (String wrapped : PhraseMatcher.wrap(e.getValue(), 64)) out.add(parseColorCodes(wrapped));
+                        for (String wrapped : PhraseMatcher.wrap(e.getValue(), 64)) out.add(ComponentFormatting.parseColorCodes(wrapped));
                         map.put(e.getKey(), out);
                     }
                     // Lines that could not be translated are remembered as-is so they are not retried every frame.
-                    for (String line : todo) map.putIfAbsent(line, List.of(parseColorCodes(line)));
+                    for (String line : todo) map.putIfAbsent(line, List.of(ComponentFormatting.parseColorCodes(line)));
                 }
             } catch (Exception e) {
                 e.printStackTrace();
@@ -2762,7 +2666,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 String providerName = provider.name(); // e.g. "GOOGLE", "GEMINI", "CUSTOM"
                 List<String> allLinesOriginal = new ArrayList<>();
                 for (Component line : tooltipSnapshot) {
-                    allLinesOriginal.add(toFormattedString(line).trim());
+                    allLinesOriginal.add(ComponentFormatting.toFormattedString(line).trim());
                 }
                 int n = allLinesOriginal.size();
 
@@ -2774,7 +2678,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 LinkedHashSet<String> missingSet = new LinkedHashSet<>();
                 ItemLines.collectMissing(plan, provider, menu, missingSet);
                 if (!missingSet.isEmpty()) {
-                    ItemLines.translateMissing(missingSet, provider, 25, 2, menu);
+                    ItemLines.translateMissing(missingSet, provider, 25, menu);
                 }
 
                 // 2) Lines with numbers whose template failed get one raw (uncached) retry.
@@ -2827,54 +2731,6 @@ public class NPCTranslatorClient implements ClientModInitializer {
         CompletableFuture.runAsync(task);
     }
 
-    public static String toFormattedString(Component text) {
-        StringBuilder sb = new StringBuilder();
-        text.visit((style, string) -> {
-            net.minecraft.network.chat.TextColor color = style.getColor();
-            if (color != null) {
-                // Use our reverse map: rgb -> §code
-                int rgb = color.getValue() & 0xFFFFFF;
-                Character code = COLOR_TO_CODE.get(rgb);
-                if (code != null) {
-                    sb.append('\u00A7').append(code);
-                }
-            }
-            if (style.isBold()) sb.append("\u00A7l");
-            if (style.isItalic()) sb.append("\u00A7o");
-            if (style.isUnderlined()) sb.append("\u00A7n");
-            if (style.isStrikethrough()) sb.append("\u00A7m");
-            if (style.isObfuscated()) sb.append("\u00A7k");
-            sb.append(string);
-            return Optional.empty();
-        }, Style.EMPTY);
-        return sb.toString();
-    }
-
-    public static Component parseColorCodes(String text) {
-        MutableComponent root = Component.empty();
-        String[] parts = text.split("\u00A7");
-        if (parts.length == 0) return Component.literal(text);
-        root.append(Component.literal(parts[0]));
-        List<ChatFormatting> activeFormats = new ArrayList<>();
-        for (int i = 1; i < parts.length; i++) {
-            String part = parts[i];
-            if (part.isEmpty()) continue;
-            char code = Character.toLowerCase(part.charAt(0));
-            ChatFormatting format = CODE_TO_FORMAT.get(code);
-            if (format != null) {
-                if (COLOR_FORMATS.contains(format) || format == ChatFormatting.RESET) activeFormats.clear();
-                if (format != ChatFormatting.RESET) activeFormats.add(format);
-                if (part.length() > 1) {
-                    MutableComponent t = Component.literal(part.substring(1));
-                    for (ChatFormatting f : activeFormats) t.withStyle(f);
-                    root.append(t);
-                }
-            } else {
-                root.append(Component.literal("\u00A7" + part));
-            }
-        }
-        return root;
-    }
     
     private static String clientLanguage() {
         Minecraft client = Minecraft.getInstance();
@@ -2951,215 +2807,4 @@ public class NPCTranslatorClient implements ClientModInitializer {
         }
     }
 
-    private static String getTargetLanguageCode() {
-        return getEffectiveLanguageCode();
-    }
-
-    // ── Start TTS queue runner (called once at mod init) ────────────────────────
-    private static void startTtsRunner() {
-        if (TTS_RUNNER_STARTED) return;
-        TTS_RUNNER_STARTED = true;
-        Thread t = new Thread(() -> {
-            while (true) {
-                try {
-                    String text = TTS_QUEUE.take(); // blocks until a message arrives
-                    playNow(text);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    break;
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-            }
-        }, "TTS-Queue-Runner");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    // ── Add text to queue (called by MODIFY_GAME / handleTranslation) ───────────
-    public static void speakText(String text) {
-        if (text == null || text.trim().isEmpty()) return;
-        ModConfig cfg = ModConfig.INSTANCE;
-        if (!cfg.enableTts) return;
-
-        startTtsRunner();
-
-        String clean = text.replaceAll("§[0-9a-fk-rA-FK-R]", "").trim();
-        clean = clean.replaceAll("^\\[.*?\\]", "").trim();
-        if (clean.isEmpty()) return;
-
-        TTS_QUEUE.offer(clean); // if queue full (50 items), silently drop
-    }
-
-    // ── Actually play audio — called by queue runner (blocking) ─────────────────
-    private static void playNow(String text) {
-        ModConfig cfg = ModConfig.INSTANCE;
-        playGoogleTts(text, getTargetLanguageCode(), cfg.ttsSpeed, cfg.ttsPitch);
-    }
-
-    // ─── Google TTS engine with multi-endpoint and language fallback ────────────
-    private static void playGoogleTts(String text, String langCode, float speed, float pitch) {
-        java.io.File tempMp3 = null;
-        try {
-            String paddedText = " , , " + text;
-            String encodedText = java.net.URLEncoder.encode(paddedText, "UTF-8");
-
-            List<String> langCandidates = new ArrayList<>();
-            if (langCode != null && !langCode.trim().isEmpty()) {
-                langCandidates.add(langCode.trim());
-            }
-            if ("he".equalsIgnoreCase(langCode)) langCandidates.add(0, "iw");
-            if ("jv".equalsIgnoreCase(langCode)) langCandidates.add(0, "jw");
-            if ("mt".equalsIgnoreCase(langCode)) { langCandidates.add("it"); langCandidates.add("en"); }
-            if (!langCandidates.contains("tr")) langCandidates.add("tr");
-            if (!langCandidates.contains("en")) langCandidates.add("en");
-
-            byte[] audioBytes = null;
-
-            for (String tryLang : langCandidates) {
-                String[] endpoints = new String[]{
-                    "https://translate.google.com/translate_tts?ie=UTF-8&tl=" + tryLang + "&client=tw-ob&q=" + encodedText,
-                    "https://clients5.google.com/translate_tts?ie=UTF-8&tl=" + tryLang + "&client=dict-chrome-ex&q=" + encodedText,
-                    "https://translate.google.com/translate_tts?ie=UTF-8&tl=" + tryLang + "&client=gtx&q=" + encodedText
-                };
-
-                for (String urlStr : endpoints) {
-                    try {
-                        java.net.URL url = new java.net.URL(urlStr);
-                        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
-                        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
-                        conn.setRequestProperty("Accept", "audio/mpeg, audio/*");
-                        conn.setConnectTimeout(4000);
-                        conn.setReadTimeout(4000);
-                        conn.connect();
-                        if (conn.getResponseCode() == 200) {
-                            try (java.io.InputStream in = conn.getInputStream();
-                                 java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
-                                byte[] buf = new byte[8192];
-                                int n;
-                                while ((n = in.read(buf)) != -1) baos.write(buf, 0, n);
-                                if (baos.size() > 500) {
-                                    audioBytes = baos.toByteArray();
-                                    break;
-                                }
-                            }
-                        }
-                    } catch (Exception ignored) {}
-                }
-                if (audioBytes != null) break;
-            }
-
-            if (audioBytes == null || audioBytes.length == 0) return;
-
-            tempMp3 = java.io.File.createTempFile("npctts_", ".mp3");
-            tempMp3.deleteOnExit();
-            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tempMp3)) {
-                fos.write(audioBytes);
-            }
-
-            float effectiveRate = Math.max(0.2f, Math.min(3.0f, speed * pitch));
-            String filePath = tempMp3.getAbsolutePath().replace("\\", "/");
-            String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
-
-            if (os.contains("win")) {
-                playWindowsMci(filePath, effectiveRate);
-            } else if (os.contains("mac")) {
-                playMacAfplay(tempMp3, effectiveRate);
-            } else {
-                playLinuxAudio(tempMp3);
-            }
-        } catch (Exception e) {
-            System.err.println("[NPCTranslator] TTS playback error: " + e.getMessage());
-        } finally {
-            if (tempMp3 != null) try { tempMp3.delete(); } catch (Exception ignored) {}
-        }
-    }
-
-    private static void playWindowsMci(String filePath, float effectiveRate) {
-        int mciSpeed = Math.round(effectiveRate * 1000.0f);
-        mciSend("close all");
-        int rOpen = mciSend("open \"" + filePath + "\" type mpegvideo alias npctts");
-        if (rOpen != 0) {
-            System.err.println("[NPCTranslator] MCI open failed (code " + rOpen + ") for " + filePath);
-        }
-        mciSend("set npctts speed " + mciSpeed);
-        int rPlay = mciSend("play npctts wait");
-        if (rPlay != 0) {
-            System.err.println("[NPCTranslator] MCI play failed (code " + rPlay + ")");
-        }
-        mciSend("close npctts");
-    }
-
-    private static void playMacAfplay(java.io.File file, float rate) {
-        try {
-            float clampedRate = Math.max(0.5f, Math.min(2.0f, rate));
-            ProcessBuilder pb = new ProcessBuilder("/usr/bin/afplay", "-r", String.format(java.util.Locale.ROOT, "%.2f", clampedRate), file.getAbsolutePath());
-            Process p = pb.start();
-            p.waitFor(90, java.util.concurrent.TimeUnit.SECONDS);
-            if (p.isAlive()) p.destroyForcibly();
-        } catch (Exception e) {
-            System.err.println("[NPCTranslator] afplay failed: " + e.getMessage());
-        }
-    }
-
-    private static void playLinuxAudio(java.io.File file) {
-        String[] players = new String[]{"ffplay -nodisp -autoexit -loglevel quiet", "mpv --no-video --really-quiet", "play -q"};
-        for (String pcmd : players) {
-            try {
-                String[] parts = pcmd.split(" ");
-                java.util.List<String> cmd = new java.util.ArrayList<>(java.util.Arrays.asList(parts));
-                cmd.add(file.getAbsolutePath());
-                Process p = new ProcessBuilder(cmd).start();
-                p.waitFor(90, java.util.concurrent.TimeUnit.SECONDS);
-                if (p.isAlive()) p.destroyForcibly();
-                if (p.exitValue() == 0) return;
-            } catch (Exception ignored) {}
-        }
-    }
-
-    private static Object mciWFunc = null;
-    private static java.lang.reflect.Method mciInvokeInt = null;
-    private static java.lang.reflect.Constructor<?> mciWStringCons = null;
-    private static Object mciAFunc = null;
-    private static boolean mciInitialized = false;
-
-    private static synchronized void initMci() {
-        if (mciInitialized) return;
-        mciInitialized = true;
-        try {
-            Class<?> funcClass = Class.forName("com.sun.jna.Function");
-            java.lang.reflect.Method getFunc = funcClass.getMethod("getFunction", String.class, String.class);
-            mciInvokeInt = funcClass.getMethod("invokeInt", Object[].class);
-
-            try {
-                Class<?> wstrClass = Class.forName("com.sun.jna.WString");
-                mciWStringCons = wstrClass.getConstructor(String.class);
-                mciWFunc = getFunc.invoke(null, "winmm", "mciSendStringW");
-            } catch (Throwable ignored) {}
-
-            try {
-                mciAFunc = getFunc.invoke(null, "winmm", "mciSendStringA");
-            } catch (Throwable ignored) {}
-        } catch (Throwable t) {
-            System.err.println("[NPCTranslator] JNA MCI bridge init failed: " + t);
-        }
-    }
-
-    private static int mciSend(String command) {
-        initMci();
-        if (mciWFunc != null && mciWStringCons != null && mciInvokeInt != null) {
-            try {
-                Object wstr = mciWStringCons.newInstance(command);
-                Object res = mciInvokeInt.invoke(mciWFunc, new Object[]{ new Object[]{ wstr, null, 0, 0 } });
-                return (Integer) res;
-            } catch (Throwable ignored) {}
-        }
-        if (mciAFunc != null && mciInvokeInt != null) {
-            try {
-                Object res = mciInvokeInt.invoke(mciAFunc, new Object[]{ new Object[]{ command, null, 0, 0 } });
-                return (Integer) res;
-            } catch (Throwable ignored) {}
-        }
-        return -1;
-    }
 }

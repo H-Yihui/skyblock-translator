@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.text.ComponentFormatting;
 import com.npctranslator.config.ModConfig;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -106,7 +107,7 @@ public final class HudTranslator {
 
     /** Translation of one HUD line, or null if none is known yet (then it is queued). */
     private static Component translateLine(Component original) {
-        String formatted = NPCTranslatorClient.toFormattedString(original);
+        String formatted = ComponentFormatting.toFormattedString(original);
         if (formatted.isEmpty()) return null;
         String deterministic = cHudTranslation(formatted, "SIDEBAR");
         if (deterministic != null) return remember(formatted, deterministic);
@@ -144,14 +145,14 @@ public final class HudTranslator {
     public static Component bossBar(Component original) {
         ModConfig c = cfg();
         if (original == null || c == null || !c.enabled || !c.usePhrasebook) return original;
-        String formatted = NPCTranslatorClient.toFormattedString(original);
+        String formatted = ComponentFormatting.toFormattedString(original);
         String key = "BOSS:" + formatted;
         Component cached = WORLD_CACHE.get(key);
         if (cached != null) return cached;
         String out = HudText.boss(formatted);
         if (out == null) out = RuntimeText.event(formatted);
         Coverage.record(formatted, out != null, "Boss血条");
-        Component shown = out == null ? original : NPCTranslatorClient.parseColorCodes(out);
+        Component shown = out == null ? original : ComponentFormatting.parseColorCodes(out);
         if (WORLD_CACHE.size() > 3000) WORLD_CACHE.clear();
         WORLD_CACHE.put(key, shown);
         return shown;
@@ -159,24 +160,24 @@ public final class HudTranslator {
     public static Component containerTitle(Component original) {
         ModConfig c=cfg();
         if(original==null || c==null || !c.enabled || !c.usePhrasebook)return original;
-        String raw=NPCTranslatorClient.toFormattedString(original), key="MENU:"+raw;
+        String raw=ComponentFormatting.toFormattedString(original), key="MENU:"+raw;
         Component cached=WORLD_CACHE.get(key);if(cached!=null)return cached;
         String out=RuntimeText.event(raw);
         if(out==null)out=RuntimeText.menu(raw);
-        Component shown=out==null?original:NPCTranslatorClient.parseColorCodes(out);
+        Component shown=out==null?original:ComponentFormatting.parseColorCodes(out);
         if(WORLD_CACHE.size()>3000)WORLD_CACHE.clear();WORLD_CACHE.put(key,shown);return shown;
     }
     private static Component hudText(Component original, String surface) {
         ModConfig c = cfg();
         if (original == null || c == null || !c.enabled || !c.usePhrasebook) return original;
-        String formatted = NPCTranslatorClient.toFormattedString(original);
+        String formatted = ComponentFormatting.toFormattedString(original);
         String key = "HUD:" + surface + ":" + formatted;
         Component cached = WORLD_CACHE.get(key);
         if (cached != null) return cached;
         String out = HudText.translate(formatted, surface);
         Coverage.record(formatted, out != null, surface);
         if (out == null) return original;
-        Component translated = NPCTranslatorClient.parseColorCodes(out);
+        Component translated = ComponentFormatting.parseColorCodes(out);
         if (WORLD_CACHE.size() > 3000) WORLD_CACHE.clear();
         WORLD_CACHE.put(key, translated);
         return translated;
@@ -187,7 +188,7 @@ public final class HudTranslator {
 
     private static Component remember(String formatted, String out) {
         if (out == null) return null;
-        Component comp = NPCTranslatorClient.parseColorCodes(out);
+        Component comp = ComponentFormatting.parseColorCodes(out);
         if (CACHE.size() > 3000) CACHE.clear();
         CACHE.put(formatted, comp);
         return comp;
@@ -288,7 +289,7 @@ public final class HudTranslator {
             boolean any = false;
             for (Component cell : cells) {
                 Component t = cell == null ? null : (isGrid(cell) ? gridText(cell) : lookupComponent(cell));
-                if (debug && cell != null) debugLog("grid cell: " + NPCTranslatorClient.toFormattedString(cell) + (t != null ? " => " + NPCTranslatorClient.toFormattedString(t) : " (not yet)"));
+                if (debug && cell != null) debugLog("grid cell: " + ComponentFormatting.toFormattedString(cell) + (t != null ? " => " + ComponentFormatting.toFormattedString(t) : " (not yet)"));
                 if (t != null) any = true;
                 out.add(t != null ? t : cell);
             }
@@ -305,7 +306,7 @@ public final class HudTranslator {
 
     private static Component lookupComponent(Component original) {
         try {
-            String formatted = NPCTranslatorClient.toFormattedString(original);
+            String formatted = ComponentFormatting.toFormattedString(original);
             if (formatted.isEmpty()) return null;
             String contextKey = String.valueOf(WHERE.get()) + ":" + formatted;
             Component cached = WORLD_CACHE.get(contextKey);
@@ -335,7 +336,7 @@ public final class HudTranslator {
                 return null;
             }
             WORLD_MISS.remove(contextKey);
-            Component comp = NPCTranslatorClient.parseColorCodes(out);
+            Component comp = ComponentFormatting.parseColorCodes(out);
             if (WORLD_CACHE.size() > 3000) WORLD_CACHE.clear();
             WORLD_CACHE.put(contextKey, comp);
             return comp;
@@ -409,7 +410,7 @@ public final class HudTranslator {
 
     /** Reuse what the inventory tooltip translation already stored for this name line. */
     private static Component translateItemName(Component text) {
-        String formatted = NPCTranslatorClient.toFormattedString(text).trim();
+        String formatted = ComponentFormatting.toFormattedString(text).trim();
         if (formatted.isEmpty()) return null;
         Component cached = CACHE.get(formatted);
         if (cached != null) return cached;

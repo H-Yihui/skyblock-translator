@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.text.ComponentFormatting;
 import com.npctranslator.config.ModConfig;
 import net.minecraft.network.chat.Component;
 
@@ -23,6 +24,7 @@ import java.util.regex.Pattern;
 public final class ItemLines {
 
     private ItemLines() {}
+
 
     /** Translation plan for one tooltip. */
     public static final class Plan {
@@ -310,65 +312,68 @@ public final class ItemLines {
     }
 
     /**
-     * Translate templates with the AI in batches of {@code batchSize}, up to {@code parallel} requests at
-     * once; results go into the dictionary. Throws the first error if nothing at all succeeded.
+     * Split templates into requests; the shared engine alone controls network concurrency.
+     * Results go into the dictionary. Throws an error if nothing at all succeeded.
      */
     public static int translateMissing(Collection<String> missing, ModConfig.TranslationProvider provider,
-                                       int batchSize, int parallel, String menu) throws Exception {
-        return translateMissing(missing, provider, batchSize, parallel, null, menu);
+                                       int batchSize, String menu) throws Exception {
+        return translateMissing(missing, provider, batchSize, null, menu);
     }
 
-    /**
-     * Same, reporting the number of lines handled after every finished request. Results are saved
-     * under the menu they came from ({@code menu}, null = no menu) and the menu is told to the AI.
-     */
+    /** Report handled lines after each request, including failed requests. */
     public static int translateMissing(Collection<String> missing, ModConfig.TranslationProvider provider,
-                                       int batchSize, int parallel, java.util.function.IntConsumer progress,
+                                       int batchSize, java.util.function.IntConsumer progress,
                                        String menu) throws Exception {
         List<String> all = new ArrayList<>(new LinkedHashSet<>(missing));
         if (all.isEmpty() || !NPCTranslatorClient.aiAllowed()) return 0;
         String langCode = NPCTranslatorClient.getEffectiveLanguageCode();
         String targetLang = NPCTranslatorClient.targetLanguageName(langCode);
         String ns = NPCTranslatorClient.dictNs(provider, menu);
-        List<List<String>> chunks = new ArrayList<>();
-        for (int i = 0; i < all.size(); i += batchSize) chunks.add(all.subList(i, Math.min(all.size(), i + batchSize)));
-        Map<Integer, Exception> errors = new ConcurrentHashMap<>();
-        int[] ok = {0};
-        for (int start = 0; start < chunks.size(); start += parallel) {
-            List<CompletableFuture<Void>> wave = new ArrayList<>();
-            for (int k = start; k < Math.min(chunks.size(), start + parallel); k++) {
-                final int idx = k;
-                final List<String> chunk = chunks.get(k);
-                wave.add(CompletableFuture.runAsync(() -> {
-                    NPCTranslatorClient.MENU_CONTEXT.set(menu);
-                    try {
-                        Map<Integer, String> res = NPCTranslatorClient.translateBatch(chunk, langCode, targetLang, provider);
-                        int got = 0;
-                        for (Map.Entry<Integer, String> e : res.entrySet()) {
-                            String template = chunk.get(e.getKey());
-                            if (!TranslationUtil.placeholdersMatch(template, e.getValue())) continue;
-                            if (unchanged(template, e.getValue())) {
-                                UNCHANGED.add(template);
-                                HudTranslator.debugLog("AI left the line untranslated: " + template);
-                                continue;
-                            }
-                            TranslationDictionary.put(template, e.getValue(), ns);
-                            got++;
-                        }
-                        synchronized (ok) { ok[0] += got; }
-                    } catch (Exception e) {
-                        errors.put(idx, e);
-                    } finally {
-                        NPCTranslatorClient.MENU_CONTEXT.remove();
-                        if (progress != null) progress.accept(chunk.size());
-                    }
-                }));
+        java.util.concurrent.atomic.AtomicReference<Exception> firstError = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicInteger ok = new java.util.concurrent.atomic.AtomicInteger();
+        List<CompletableFuture<Void>> tasks = new ArrayList<>();
+        for (int i = 0; i < all.size(); i += batchSize) {
+            final List<String> chunk = all.subList(i, Math.min(all.size(), i + batchSize));
+            CompletableFuture<Map<Integer, String>> request;
+            NPCTranslatorClient.MENU_CONTEXT.set(menu);
+            try {
+                request = NPCTranslatorClient.translateBatchAsync(chunk, langCode, targetLang, provider);
+            } finally {
+                NPCTranslatorClient.MENU_CONTEXT.remove();
             }
-            CompletableFuture.allOf(wave.toArray(new CompletableFuture[0])).join();
+            tasks.add(request.handle((res, failure) -> {
+                try {
+                    if (failure != null) {
+                        Throwable cause = failure instanceof java.util.concurrent.CompletionException
+                                && failure.getCause() != null ? failure.getCause() : failure;
+                        firstError.compareAndSet(null, cause instanceof Exception e ? e : new IllegalStateException(cause));
+                        return null;
+                    }
+                    int got = 0;
+                    for (Map.Entry<Integer, String> e : res.entrySet()) {
+                        String template = chunk.get(e.getKey());
+                        if (!TranslationUtil.placeholdersMatch(template, e.getValue())) continue;
+                        if (unchanged(template, e.getValue())) {
+                            UNCHANGED.add(template);
+                            HudTranslator.debugLog("AI left the line untranslated: " + template);
+                            continue;
+                        }
+                        TranslationDictionary.put(template, e.getValue(), ns);
+                        got++;
+                    }
+                    ok.addAndGet(got);
+                } catch (Exception e) {
+                    firstError.compareAndSet(null, e);
+                } finally {
+                    if (progress != null) progress.accept(chunk.size());
+                }
+                return null;
+            }));
         }
-        if (ok[0] > 0) TranslationDictionary.save();
-        if (ok[0] == 0 && !errors.isEmpty()) throw errors.values().iterator().next();
-        return ok[0];
+        CompletableFuture.allOf(tasks.toArray(new CompletableFuture[0])).join();
+        if (ok.get() > 0) TranslationDictionary.save();
+        if (ok.get() == 0 && firstError.get() != null) throw firstError.get();
+        return ok.get();
     }
 
     /** Build the translated tooltip from the plan and the dictionary. */
@@ -401,7 +406,7 @@ public final class ItemLines {
                 source.add(original);
                 for (int k = i + 1; k < n && p.fixed[k] == PhraseMatcher.MERGED; k++) source.add(p.lines.get(k));
                 List<Component> wrapped = new ArrayList<>();
-                for (String w : PhraseMatcher.layout(p.fixed[i], source, tooltipPx)) wrapped.add(NPCTranslatorClient.parseColorCodes(w));
+                for (String w : PhraseMatcher.layout(p.fixed[i], source, tooltipPx)) wrapped.add(ComponentFormatting.parseColorCodes(w));
                 translated.addAll(wrapped);
                 lineMap.put(original, wrapped);
                 changed = true;
@@ -419,15 +424,15 @@ public final class ItemLines {
             }
             if (out != null && !out.isEmpty()) {
                 boolean multi = t != null && i + 1 < n && p.joined[i + 1];
-                List<Component> comps = multi ? wrap(out) : List.of(NPCTranslatorClient.parseColorCodes(out));
+                List<Component> comps = multi ? wrap(out) : List.of(ComponentFormatting.parseColorCodes(out));
                 translated.addAll(comps);
                 lineMap.put(original, comps);
                 changed = true;
             } else {
-                translated.add(NPCTranslatorClient.parseColorCodes(original));
+                translated.add(ComponentFormatting.parseColorCodes(original));
                 // joined continuation lines whose sentence was not translated: show them again
                 for (int k = i + 1; k < n && p.joined[k]; k++) {
-                    translated.add(NPCTranslatorClient.parseColorCodes(p.lines.get(k)));
+                    translated.add(ComponentFormatting.parseColorCodes(p.lines.get(k)));
                     lineMap.remove(p.lines.get(k));
                 }
             }
@@ -444,7 +449,7 @@ public final class ItemLines {
 
     private static List<Component> wrap(String formatted) {
         List<Component> out = new ArrayList<>();
-        for (String w : PhraseMatcher.wrap(formatted, 64)) out.add(NPCTranslatorClient.parseColorCodes(w));
+        for (String w : PhraseMatcher.wrap(formatted, 64)) out.add(ComponentFormatting.parseColorCodes(w));
         return out;
     }
 }

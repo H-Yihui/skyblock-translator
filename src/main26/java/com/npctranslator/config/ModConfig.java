@@ -2,6 +2,7 @@ package com.npctranslator.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.npctranslator.engine.TranslationEngine;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.File;
@@ -50,6 +51,7 @@ public class ModConfig {
         if (groqModel == null) groqModel = GroqModel.LLAMA_3_3_70B;
         if (geminiModel == null) geminiModel = GeminiModel.GEMINI_2_5_FLASH;
         if (targetLanguage == null) targetLanguage = TranslationLanguage.TURKISH;
+        if (chatInputTargetLanguage == null) chatInputTargetLanguage = TranslationLanguage.ENGLISH;
         if (ttsMode == null) ttsMode = TtsMode.NPC_ONLY;
         if (ttsEngine == null) ttsEngine = TtsEngine.GOOGLE_TTS;
         if (ttsSpeed <= 0.1f) ttsSpeed = 1.0f;
@@ -62,6 +64,11 @@ public class ModConfig {
         if (customModel == null) customModel = "";
         if (customPrompt == null) customPrompt = DEFAULT_CUSTOM_PROMPT;
         if (customTimeoutSeconds < 5) customTimeoutSeconds = 60;
+        if (concurrencyMode == null) concurrencyMode = TranslationEngine.ConcurrencyMode.FIXED;
+        if (timeoutBackoffMode == null) timeoutBackoffMode = TranslationEngine.BackoffMode.FIXED;
+        translationConcurrency = Math.max(1, Math.min(32, translationConcurrency));
+        timeoutRetries = Math.max(0, Math.min(5, timeoutRetries));
+        timeoutBackoffMillis = Math.max(100, Math.min(60000, timeoutBackoffMillis));
     }
 
     public static void save() {
@@ -101,6 +108,8 @@ public class ModConfig {
     public GeminiModel geminiModel = GeminiModel.GEMINI_2_5_FLASH;
     public boolean useGameLanguage = true;
     public TranslationLanguage targetLanguage = TranslationLanguage.TURKISH;
+    /** Target language used when three trailing spaces translate the current chat input. */
+    public TranslationLanguage chatInputTargetLanguage = TranslationLanguage.ENGLISH;
     public boolean autoTranslateChat = false;
     public boolean onlyTranslateNpcChat = true;
     public boolean showTranslateButton = true;
@@ -128,6 +137,11 @@ public class ModConfig {
     /** < 0 means "do not send temperature" (needed for some reasoning models). */
     public float customTemperature = 0.3f;
     public int customTimeoutSeconds = 60;
+    public TranslationEngine.ConcurrencyMode concurrencyMode = TranslationEngine.ConcurrencyMode.FIXED;
+    public int translationConcurrency = 3;
+    public TranslationEngine.BackoffMode timeoutBackoffMode = TranslationEngine.BackoffMode.FIXED;
+    public int timeoutRetries = 2;
+    public int timeoutBackoffMillis = 2000;
     public boolean enableCustomItem = true;
 
     /** Extra context appended to the system prompt of every AI provider. */

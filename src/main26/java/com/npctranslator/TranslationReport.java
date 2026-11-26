@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.text.ComponentFormatting;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 
@@ -80,7 +81,7 @@ public final class TranslationReport {
     private static String line(Component c) {
         String f;
         try {
-            f = NPCTranslatorClient.toFormattedString(c);
+            f = ComponentFormatting.toFormattedString(c);
         } catch (Throwable t) {
             f = c.getString();
         }

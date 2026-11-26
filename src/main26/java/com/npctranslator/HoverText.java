@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.text.ComponentFormatting;
 import com.npctranslator.config.ModConfig;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -24,7 +25,7 @@ public final class HoverText {
         if (!(value instanceof Component c)) return value;
         String raw;
         try {
-            raw = NPCTranslatorClient.toFormattedString(c);
+            raw = ComponentFormatting.toFormattedString(c);
         } catch (Throwable t) {
             return value;
         }
@@ -51,7 +52,7 @@ public final class HoverText {
                 first = false;
                 if (t != null) { sb.append(t); any = true; } else sb.append(lines.get(i));
             }
-            if (any) shown = NPCTranslatorClient.parseColorCodes(sb.toString());
+            if (any) shown = ComponentFormatting.parseColorCodes(sb.toString());
         }
         if (CACHE.size() > 2000) CACHE.clear();
         CACHE.put(raw, shown);
