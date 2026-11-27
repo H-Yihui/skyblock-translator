@@ -26,14 +26,14 @@ public final class ItemLines {
     private ItemLines() {}
 
 
-    /** Translation plan for one tooltip. */
+    /** 单个提示框的翻译计划。 */
     public static final class Plan {
         public final List<String> lines;
-        /** Phrase book / enchant list results ({@link PhraseMatcher#MERGED} for absorbed lines). */
+        /** 短语库 / 附魔列表的匹配结果（被合并吸收的行标记为 {@link PhraseMatcher#MERGED}）。 */
         public final String[] fixed;
-        /** Dictionary template to look up for line i, null when the line needs no AI. */
+        /** 第 i 行用于查询词典的模板；不需要 AI 翻译的行对应为 null。 */
         public final TranslationUtil.Template[] templates;
-        /** Line i was joined into an earlier line (its text is part of that line's template). */
+        /** 第 i 行是否已被拼接进前面某一行（其文本已包含在那一行的模板中）。 */
         public final boolean[] joined;
 
         Plan(List<String> lines) {
@@ -45,7 +45,7 @@ public final class ItemLines {
         }
     }
 
-    /** Result for one tooltip: full translated tooltip plus the per-line replacement map. */
+    /** 单个提示框的组装结果：完整译文提示框及每行替换映射表。 */
     public record Result(List<Component> tooltip, Map<String, List<Component>> lineMap, boolean changed) {}
 
     private static final Pattern SENTENCE_END = Pattern.compile(".*[.!?:。！？：]$");
@@ -59,13 +59,13 @@ public final class ItemLines {
         int n = lines.size();
         String[] filter = usePhrasebook ? FilterMenuText.overrides(lines) : null;
         if (usePhrasebook) {
-            // right after start-up the phrase book is still loading: wait for it (we run off the render thread)
+            // 启动初期短语库可能仍在后台加载：此处不在渲染线程，稍作等待
             for (int w = 0; w < 80 && !PhraseBook.isReady(); w++) {
                 try { Thread.sleep(100); } catch (InterruptedException e) { break; }
             }
             String[] pb = FilterMenuText.translateLines(lines, filter);
             System.arraycopy(pb, 0, p.fixed, 0, n);
-            // Shard-only canonical paragraphs override partial generic matches. Other tooltips keep their current path.
+            // 仅限碎片界面的规范段落匹配会覆盖局部通用匹配；其余提示框保持原有路径。
             String[] shards = ShardTooltipTranslator.translateLines(lines);
             for (int k = 0; k < n; k++) if (shards[k] != null) p.fixed[k] = shards[k];
         }
@@ -78,24 +78,24 @@ public final class ItemLines {
             String parsed = lines.get(i);
             String rule = filter != null && filter[i] != null ? filter[i] : (parsed.isEmpty() ? null : PatternRules.translate(parsed));
             if (rule != null && p.fixed[i] != PhraseMatcher.MERGED) p.fixed[i] = rule;
-            // A verified enchant-only row wins over generic words and accidental reforge splits.
-            // Bare words (Power, Sunset, Absorb) still need their surrounding context.
+            // 经过校验的纯附魔行优先于通用词条和意外的重铸拆分。
+            // 单独出现的词汇（如 Power、Sunset、Absorb）仍需结合上下文判断。
             String enchant = parsed.isEmpty() ? null : EnchantHints.translateList(parsed);
             if (enchant != null && p.fixed[i] != PhraseMatcher.MERGED) p.fixed[i] = enchant;
             if (p.fixed[i] == null && !parsed.isEmpty() && i == 0) p.fixed[i] = TableNames.translateName(parsed);
             if (p.fixed[i] == null && !parsed.isEmpty()) p.fixed[i] = glossaryName(parsed);
-            // a line that is just a name, maybe with a bullet or a tier: "▶ Enchanted Ink Sac", "Missile IV"
+            // 仅包含名称（可能带项目符号或阶级）的行，例如 "▶ Enchanted Ink Sac"、"Missile IV"
             if (p.fixed[i] == null && !parsed.isEmpty()) p.fixed[i] = bulletName(parsed);
             if (p.fixed[i] == null && !parsed.isEmpty()) p.fixed[i] = looseName(parsed);
             ai[i] = !parsed.isEmpty() && p.fixed[i] == null && TranslationUtil.needsTranslation(parsed);
         }
-        // Wrapped sentences: join consecutive AI lines that continue the previous one.
+        // 折行长句：将延续前一句的连续 AI 行拼接在一起。
         int i = 0;
         while (i < n) {
             if (!ai[i]) { i++; continue; }
             int j = i;
             int len = plain(lines.get(i)).length();
-            // wrapped sentences are only joined for the AI; without it every line is looked up on its own
+            // 仅在允许 AI 翻译时拼接折行；否则每行独立查询本地词典
             while (NPCTranslatorClient.aiAllowed() && j + 1 < n && j - i < 5 && ai[j + 1] && continues(lines.get(j), lines.get(j + 1)) && len < 300) {
                 j++;
                 len += plain(lines.get(j)).length();
@@ -120,8 +120,8 @@ public final class ItemLines {
     private static final java.util.regex.Pattern BULLET =
             java.util.regex.Pattern.compile("^((?:§[0-9a-fk-or])*\\s*(?:§[0-9a-fk-or])*(?:[▶•‣›◆➜→∙●■◇◈★✦✧✔✖\\-]\\s*(?:§[0-9a-fk-or])*)?)(.+)$");
 
-    /** "▶ Enchanted Ink Sac" / "Missile IV": a name from the term table, keeping the bullet. */
-    /** "§6Mossy Box §8(Mining)": a name followed by its category in brackets. */
+    /** "▶ Enchanted Ink Sac" / "Missile IV"：术语表中的名称，保留前置符号。 */
+    /** "§6Mossy Box §8(Mining)"：名称后括号内带有分类标签。 */
     private static final java.util.regex.Pattern CATEGORY = java.util.regex.Pattern.compile(
             "^(.*?\\S)(\\s*(?:§[0-9a-fk-or])*\\s*\\((?:§[0-9a-fk-or])*)([A-Za-z]+)((?:§[0-9a-fk-or])*\\))\\s*$");
     private static final java.util.Map<String, String> CATEGORIES = java.util.Map.ofEntries(
@@ -146,7 +146,7 @@ public final class ItemLines {
             if (name != null) return name + c.group(2) + CATEGORIES.get(c.group(3)) + c.group(4);
         }
         if (plain.length() > 48) return null;
-        // "To Coal" (back button of a bazaar / collection page) and "[Lv70] Rock" (a mob's name tag)
+        // "To Coal"（Bazaar / 收集页的返回按钮）以及 "[Lv70] Rock"（生物名称标签）
         java.util.regex.Matcher to = TO_NAME.matcher(formatted);
         if (to.matches()) {
             String zh = TableNames.translateName(to.group(3));
@@ -157,7 +157,7 @@ public final class ItemLines {
             String zh = TableNames.translateName(lv.group(3));
             if (zh != null) return lv.group(1) + "[等级 " + lv.group(2) + "] " + zh;
         }
-        // the same with colours inside the brackets: "§8[§7Lv1§8] §fCow"
+        // 括号内带颜色代码的相同格式："§8[§7Lv1§8] §fCow"
         if (plain.matches("\\[Lv\\d+\\] .+")) {
             int close = formatted.indexOf("] ");
             String zh = close < 0 ? null : TableNames.translateName(formatted.substring(close + 2));
@@ -173,9 +173,9 @@ public final class ItemLines {
             "^([^A-Za-z]*?)([A-Za-z][A-Za-z0-9'’.&\\- ]*?[A-Za-z.])((?:\\s+x[\\d,]+(?:-[\\d,]+)?|\\s*\\(\\d[\\d.,]*%\\)|\\s*[✪➊➋➌➍➎]+)*[^A-Za-z]*)$");
 
     /**
-     * A name with numbers, icons or an amount around it ("+27.5  Soft Shadow Assassin Cloak ✪✪✪✪✪",
-     * "■  Rough Ruby Gemstone (40%)", "Enchanted Ice x1,024", "20 North Stars", "Moth Pest"):
-     * the name is translated in place, everything around it (colours included) stays as it is.
+     * 前后带有数字、图标或数量的物品名称（例如 "+27.5  Soft Shadow Assassin Cloak ✪✪✪✪✪"、
+     * "■  Rough Ruby Gemstone (40%)"、"Enchanted Ice x1,024"、"20 North Stars"、"Moth Pest"）：
+     * 仅就地翻译其中的名称部分，其余前后缀（含颜色代码）原样保留。
      */
     static String looseName(String formatted) {
         StringBuilder plain = new StringBuilder();
@@ -191,7 +191,7 @@ public final class ItemLines {
         java.util.regex.Matcher m = LOOSE.matcher(p);
         if (!m.matches()) return null;
         String core = m.group(2).trim();
-        // a sentence's last words ("    Fisherman's Hut.") are not a name
+        // 句末单词（如 "    Fisherman's Hut."）不算独立名称
         if (core.endsWith(".") && !core.matches(".*\\b(?:Mk|Jr|Sr|St)\\.$") || m.group(3).replaceAll("x[\\d,]+(?:-[\\d,]+)?|\\(\\d[\\d.,]*%\\)|\\d[\\d,.]*", "").matches(".*[.!?,:;].*")) return null;
         if (core.length() < 3 || core.split(" ").length > 6) return null;
         int cs = m.start(2) + (m.group(2).length() - m.group(2).replaceFirst("^\\s+", "").length());
@@ -199,7 +199,7 @@ public final class ItemLines {
         int fs = at.get(cs), fe = at.get(ce - 1) + 1;
         String inner = formatted.substring(fs, fe);
         if (inner.contains("§")) {
-            // differently coloured words ("§fEnchanted Bone Meal §7Trade"): each coloured part on its own
+            // 包含不同颜色分段的名称（如 "§fEnchanted Bone Meal §7Trade"）：按各颜色片段分别翻译
             StringBuilder out = new StringBuilder();
             java.util.regex.Matcher cm = java.util.regex.Pattern.compile("((?:§[0-9a-fk-or])*)([^§]*)").matcher(inner);
             boolean ok = true;
@@ -220,7 +220,7 @@ public final class ItemLines {
         return formatted.substring(0, fs) + codesInside + zh + formatted.substring(fe);
     }
 
-    /** Chinese for a bare name: the item table, then the glossary (with "X Crop", "Y Pest"...), then the singular. */
+    /** 裸名称翻译：依次查询物品表、术语表（支持 "X Crop"、"Y Pest" 等），最后尝试单数形式。 */
     static String nameOf(String core) {
         String z = TableNames.translateName(core);
         if (z != null) z = z.replaceFirst("^(?:§[0-9a-fk-or])*", "").trim();
@@ -237,7 +237,7 @@ public final class ItemLines {
         return z;
     }
 
-    /** A line that is exactly one glossary term (an item or material name): its fixed translation. */
+    /** 整行恰好为单个术语表词条（物品或材料名称）时返回其固定译文。 */
     static String glossaryName(String formatted) {
         String plain = TranslationUtil.stripColorCodes(formatted).trim();
         if (plain.length() < 3 || plain.length() > 48) return null;
@@ -251,7 +251,7 @@ public final class ItemLines {
         return TranslationUtil.stripColorCodes(formatted).trim();
     }
 
-    /** Whether {@code next} is the wrapped continuation of the sentence in {@code prev}. */
+    /** 判断 {@code next} 是否为 {@code prev} 中折行句子的延续。 */
     static boolean continues(String prev, String next) {
         if (OrderBookText.isBoundary(prev) || OrderBookText.isBoundary(next)) return false;
         if (PhraseMatcher.isBar(prev) || PhraseMatcher.isBar(next)) return false;
@@ -260,15 +260,15 @@ public final class ItemLines {
         if (SENTENCE_END.matcher(a).matches()) return false;
         if (LABEL_LINE.matcher(a).matches() || LABEL_LINE.matcher(b).matches()) return false;
         if (BULLET_START.matcher(b).matches()) return false;
-        // the previous line must look unfinished: ends with a lowercase letter, comma, or the next starts lowercase
+        // 前一行须看似未结束（以小写字母或逗号结尾），或下一行以小写字母开头
         char last = a.charAt(a.length() - 1);
         char first = b.charAt(0);
         boolean unfinished = Character.isLowerCase(last) || last == ',' || last == '，' || Character.isLowerCase(first);
         if (!unfinished) return false;
-        // same colour at the join (lore paragraphs keep one base colour) ...
+        // 衔接处颜色一致（同一段描述通常维持相同基础颜色）……
         String lead = leadColor(next);
         if (lead.isEmpty() || lead.equalsIgnoreCase(lastColor(prev)) || lead.equalsIgnoreCase(leadColor(prev))) return true;
-        // ... or a highlighted value/word that clearly continues the sentence ("breaks after" + "§a2,000§7 uses.")
+        // ……或以高亮数字/词语延续上一句（如 "breaks after" + "§a2,000§7 uses."）
         boolean prevOpen = Character.isLowerCase(last) || last == ',';
         return prevOpen && (Character.isLowerCase(first) || Character.isDigit(first));
     }
@@ -292,10 +292,10 @@ public final class ItemLines {
         return col;
     }
 
-    /** Templates the AI returned unchanged this session: not asked again until restart. */
+    /** 本次会话中 AI 原样返回的模板集合：重启前不再重复请求。 */
     private static final java.util.Set<String> UNCHANGED = ConcurrentHashMap.newKeySet();
 
-    /** Templates of the plan that have no translation yet (for this menu or globally). */
+    /** 收集计划中在当前菜单或全局词典里尚无译文的模板。 */
     public static void collectMissing(Plan p, ModConfig.TranslationProvider provider, String menu, Collection<String> into) {
         for (TranslationUtil.Template t : p.templates) {
             if (t == null || UNCHANGED.contains(t.text)) continue;
@@ -304,7 +304,7 @@ public final class ItemLines {
         }
     }
 
-    /** Same plain text (colour codes and spacing ignored): the AI did not translate the line. */
+    /** 忽略颜色代码与空白后文本完全相同，说明 AI 未翻译该行。 */
     private static boolean unchanged(String template, String translated) {
         String a = TranslationUtil.stripColorCodes(template).replaceAll("\\s+", " ").trim();
         String b = TranslationUtil.stripColorCodes(translated).replaceAll("\\s+", " ").trim();
@@ -312,15 +312,15 @@ public final class ItemLines {
     }
 
     /**
-     * Split templates into requests; the shared engine alone controls network concurrency.
-     * Results go into the dictionary. Throws an error if nothing at all succeeded.
+     * 将缺失模板分批提交请求；网络并发完全由共享引擎控制。
+     * 结果写入词典。若所有批次均未成功且存在错误，则抛出异常。
      */
     public static int translateMissing(Collection<String> missing, ModConfig.TranslationProvider provider,
                                        int batchSize, String menu) throws Exception {
         return translateMissing(missing, provider, batchSize, null, menu);
     }
 
-    /** Report handled lines after each request, including failed requests. */
+    /** 每次请求完成后（含失败请求）报告已处理的行数。 */
     public static int translateMissing(Collection<String> missing, ModConfig.TranslationProvider provider,
                                        int batchSize, java.util.function.IntConsumer progress,
                                        String menu) throws Exception {
@@ -376,7 +376,7 @@ public final class ItemLines {
         return ok.get();
     }
 
-    /** Build the translated tooltip from the plan and the dictionary. */
+    /** 根据翻译计划与词典结果组装最终提示框。 */
     public static Result assemble(Plan p, ModConfig.TranslationProvider provider, String[] rawOverride, String menu) {
         int n = p.lines.size();
         List<Component> translated = new ArrayList<>();
@@ -430,14 +430,14 @@ public final class ItemLines {
                 changed = true;
             } else {
                 translated.add(ComponentFormatting.parseColorCodes(original));
-                // joined continuation lines whose sentence was not translated: show them again
+                // 未能翻译的整句所包含的后续折行：恢复原样显示
                 for (int k = i + 1; k < n && p.joined[k]; k++) {
                     translated.add(ComponentFormatting.parseColorCodes(p.lines.get(k)));
                     lineMap.remove(p.lines.get(k));
                 }
             }
         }
-        // joined lines of an untranslated sentence must stay visible
+        // 未翻译长句的折行部分必须继续保持可见
         for (int i = 0; i < n; i++) {
             if (!p.joined[i]) continue;
             int head = i;

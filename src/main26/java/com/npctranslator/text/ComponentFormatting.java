@@ -95,12 +95,12 @@ public final class ComponentFormatting {
                     else if (fmt == ChatFormatting.STRIKETHROUGH) strikethrough = true;
                     else if (fmt == ChatFormatting.OBFUSCATED) obfuscated = true;
                 }
-                i++; // skip code char
+                i++; // 跳过格式码字符
             } else {
                 current.append(formatted.charAt(i));
             }
         }
-        // Flush remaining（冲出剩余片段）
+        // 冲出剩余片段
         if (current.length() > 0) {
             MutableComponent segment = Component.literal(current.toString());
             applyStyle(segment, currentColor, bold, italic, underline, strikethrough, obfuscated);

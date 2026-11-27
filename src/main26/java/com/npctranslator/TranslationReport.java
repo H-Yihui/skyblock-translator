@@ -15,9 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * "This translation is wrong": writes the last hovered item's original tooltip and the tooltip as
- * shown into config/npc_translator_reports.txt, so line-wrapping and colour problems can be fixed
- * with the full context.
+ * “此翻译有误”报告工具：将最近一次悬停物品的原始提示框与实际显示提示框写入
+ * config/npc_translator_reports.txt，以便结合完整上下文排查断行与颜色异常。
  */
 public final class TranslationReport {
 
@@ -31,14 +30,14 @@ public final class TranslationReport {
 
     private TranslationReport() {}
 
-    /** The item tooltip as the game built it (before translation). */
+    /** 游戏构建的原始物品提示框（翻译前）。 */
     public static void original(List<Component> tooltip) {
         if (tooltip == null || tooltip.isEmpty()) return;
         hoverOriginal = new ArrayList<>(tooltip);
         hoverAt = System.currentTimeMillis();
     }
 
-    /** The tooltip that is about to be drawn. */
+    /** 即将绘制到屏幕上的提示框。 */
     public static void shown(List<Component> tooltip) {
         List<Component> orig = hoverOriginal;
         if (tooltip == null || tooltip.isEmpty() || orig == null || System.currentTimeMillis() - hoverAt > 300) return;
@@ -47,13 +46,13 @@ public final class TranslationReport {
         lastMenu = NPCTranslatorClient.currentMenu();
     }
 
-    /** Name of the item that would be reported, or null when nothing was hovered yet. */
+    /** 将要被反馈的物品名称；若尚未悬停过任何物品则返回 null。 */
     public static String pendingName() {
         List<Component> o = lastOriginal;
         return o == null ? null : o.get(0).getString();
     }
 
-    /** Appends the last hovered item to the report file; returns its name, or null when there is none. */
+    /** 将最近一次悬停的物品追加写入报告文件；返回物品名称，无记录时返回 null。 */
     public static synchronized String write(String note) {
         List<Component> orig = lastOriginal, shown = lastShown;
         if (orig == null || shown == null) return null;
@@ -77,7 +76,7 @@ public final class TranslationReport {
         return orig.get(0).getString();
     }
 
-    /** §-formatted text with the colour codes written as &x so the file stays readable. */
+    /** 序列化为带格式文本并将 § 替换为 &x，方便在文本文件中阅读颜色代码。 */
     private static String line(Component c) {
         String f;
         try {

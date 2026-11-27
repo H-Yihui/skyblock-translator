@@ -165,7 +165,7 @@ public final class TranslationEngineTest {
             var failed = new CountDownLatch(1);
             var task = engine.submit(() -> { attempts.incrementAndGet(); failed.countDown(); throw new HttpTimeoutException("test timeout"); });
             await(failed);
-            get(engine.submit(() -> 0)); // First attempt has left the consumer slot.
+            get(engine.submit(() -> 0)); // 首次尝试已离开消费槽位。
             engine.cancelAll();
             require(task.isCancelled(), "cancelAll must cancel a delayed retry");
             require(attempts.get() == 1, "no additional retry should run before cancellation");

@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
-/** Column layout measures the same display-only text; raw components and names are unchanged. */
+/** 分栏布局计算宽度时测量相同的仅显示文本；原始组件和玩家名称保持不变。 */
 @Pseudo
 @Mixin(targets = "at.hannibal2.skyhanni.features.misc.compacttablist.TabLine", remap = false)
 public abstract class SkyHanniTabWidthMixin {

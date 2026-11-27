@@ -62,7 +62,7 @@ public final class PatternRules {
         return item;
     }
 
-    /** Colour codes active where the item name starts in the original line (grey when none). */
+    /** 原文行中物品名称起始位置处生效的颜色代码（若无则默认返回灰色 §7）。 */
     private static String itemColour(String formatted, String item) {
         String codes = PhraseMatcher.codesBefore(formatted, item);
         return codes == null || codes.isEmpty() ? "§7" : codes;

@@ -11,19 +11,18 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Pure-Java helpers (no Minecraft classes) so they can be unit tested on their own.
+ * 纯 Java 辅助工具（不依赖任何 Minecraft 类），支持独立单元测试。
  *
- *  - Number normalisation: "§7Strength: §c+45" -> template "§7Strength: §c+{0}", numbers ["45"].
- *    The template is what gets cached/translated, so the same line with different numbers
- *    only needs one API call.
- *  - Glossary matching for prompt injection.
- *  - Prompt building, <think> stripping, base-URL normalisation, batch parsing.
+ *  - 数字归一化："§7Strength: §c+45" -> 模板 "§7Strength: §c+{0}"，数字列表 ["45"]。
+ *    缓存与翻译均以模板为键，因此数值变化但句式相同的文本只需调用一次 API。
+ *  - 用于 Prompt 注入的术语表匹配。
+ *  - Prompt 构造、<think> 思考标签剥离、Base URL 规范化、批量响应解析。
  */
 public final class TranslationUtil {
 
     private TranslationUtil() {}
 
-    /** A line with its numbers replaced by {0}, {1}, ... */
+    /** 将数字替换为 {0}、{1}... 占位符后的文本模板。 */
     public static final class Template {
         public final String text;
         public final List<String> numbers;
@@ -42,8 +41,8 @@ public final class TranslationUtil {
         }
     }
 
-    // A digit right after '§' is a colour code (§6), not a number.
-    // 1,234,567.89 | 12.5 | 300
+    // 紧跟在 '§' 后的数字是颜色代码（如 §6），不是数值。
+    // 示例：1,234,567.89 | 12.5 | 300
     private static final Pattern NUMBER = Pattern.compile(
             "(?<!§)(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\d+)\\}");
@@ -52,7 +51,7 @@ public final class TranslationUtil {
 
     public static Template normalize(String line) {
         if (line == null || line.isEmpty()) return Template.raw(line == null ? "" : line);
-        // Text that already contains {n} would be ambiguous; leave it alone.
+        // 已包含 {n} 占位符的文本会产生歧义，直接原样保留。
         if (PLACEHOLDER.matcher(line).find()) return Template.raw(line);
 
         Matcher m = NUMBER.matcher(line);
@@ -70,7 +69,7 @@ public final class TranslationUtil {
         return new Template(sb.toString(), nums);
     }
 
-    /** Put the real numbers back into a translated template. */
+    /** 将真实数值还原回已翻译的模板中。 */
     public static String restore(String translatedTemplate, List<String> numbers) {
         if (translatedTemplate == null) return null;
         if (numbers == null || numbers.isEmpty()) return translatedTemplate;
@@ -85,7 +84,7 @@ public final class TranslationUtil {
         return sb.toString();
     }
 
-    /** True when the translation contains exactly the same set of placeholders as the template. */
+    /** 当译文与模板包含完全一致的占位符集合时返回 true。 */
     public static boolean placeholdersMatch(String template, String translated) {
         if (translated == null) return false;
         return placeholderSet(template).equals(placeholderSet(translated));
@@ -104,9 +103,8 @@ public final class TranslationUtil {
     private static final Pattern RESOURCE_ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_/.-]+$");
 
     /**
-     * Whether a line still has English worth sending to the AI. Roman numerals, item ids
-     * ("minecraft:iron_sword") and lines that are already Chinese except for a few all-caps tokens
-     * ("按住 SHIFT", "NPC") are skipped.
+     * 判断文本行是否仍包含需要交由 AI 翻译的英文内容。罗马数字、物品 ID（如 "minecraft:iron_sword"）
+     * 以及仅含少量全大写缩写（如 "按住 SHIFT"、"NPC"）的已翻译中文行会被跳过。
      */
     public static boolean needsTranslation(String text) {
         String s = stripColorCodes(text).trim();
@@ -118,7 +116,7 @@ public final class TranslationUtil {
             String w = m.group();
             if (ROMAN.matcher(w).matches()) continue;
             if (!cjk) return true;
-            if (w.length() >= 3 && !w.equals(w.toUpperCase())) return true; // a real English word left in a Chinese line
+            if (w.length() >= 3 && !w.equals(w.toUpperCase())) return true; // 中文行中仍残留真实英文单词
             any = true;
         }
         return !cjk && any;
@@ -128,17 +126,17 @@ public final class TranslationUtil {
         return s == null ? "" : COLOR_CODE.matcher(s).replaceAll("");
     }
 
-    /** Remove reasoning blocks some models (DeepSeek-R1, Qwen3, ...) put before the answer. */
+    /** 移除部分推理模型（如 DeepSeek-R1、Qwen3 等）在正式回答前输出的思考块。 */
     public static String stripThink(String s) {
         if (s == null) return null;
         String out = THINK.matcher(s).replaceAll("");
-        // An unclosed <think> means the model was cut off mid-thought; drop everything up to </think> if present.
+        // 未闭合的 <think> 说明模型在思考中途被截断；若存在 </think> 则丢弃其之前的所有内容。
         int close = out.toLowerCase().lastIndexOf("</think>");
         if (close >= 0) out = out.substring(close + "</think>".length());
         return out.trim();
     }
 
-    /** Accepts "https://api.x.com", ".../v1", ".../v1/" or a full ".../chat/completions" URL. */
+    /** 兼容 "https://api.x.com"、".../v1"、".../v1/" 或完整的 ".../chat/completions" URL。 */
     public static String chatCompletionsUrl(String base) {
         String b = base == null ? "" : base.trim();
         while (b.endsWith("/")) b = b.substring(0, b.length() - 1);
@@ -147,23 +145,23 @@ public final class TranslationUtil {
     }
 
     /**
-     * Glossary terms that occur in the text (case-insensitive, not inside a longer word).
-     * Convenience wrapper; for big glossaries build a {@link GlossaryIndex} once and reuse it.
+     * 找出文本中命中的术语表词条（不区分大小写，且不匹配更长单词内部的子串）。
+     * 便捷包装方法；面对大型术语表时建议构建一次 {@link GlossaryIndex} 并复用。
      */
     public static Map<String, String> findGlossaryHits(Map<String, String> glossary, String text, int max) {
         return new GlossaryIndex(glossary).hits(text, max);
     }
 
     /**
-     * Pre-sorted, pre-lowercased glossary for fast lookups (thousands of entries, no regex).
-     * Longer terms win; a shorter term is only reported if it occurs outside every longer match
-     * ("Crit Damage" hides the "Damage" inside it).
+     * 预排序、预转小写的术语索引，用于快速检索（支持数千词条，无需正则）。
+     * 长词条优先命中；仅当较短词条出现在所有已命中长词条覆盖范围之外时才会被报告
+     * （例如命中 "Crit Damage" 时会屏蔽其内部的 "Damage"）。
      */
     public static final class GlossaryIndex {
-        private final String[] keys;      // original keys, longest first
-        private final String[] lower;     // lowercased keys
+        private final String[] keys;      // 原始键名，按长度降序排列
+        private final String[] lower;     // 小写化后的键名
         private final String[] values;
-        private final Map<String, String> exact; // exact (case-sensitive) key -> value
+        private final Map<String, String> exact; // 精确（区分大小写）的 键 -> 值 映射
 
         public GlossaryIndex(Map<String, String> glossary) {
             List<Map.Entry<String, String>> entries = new ArrayList<>();
@@ -192,7 +190,7 @@ public final class TranslationUtil {
 
         public int size() { return keys.length; }
 
-        /** Exact, case-sensitive lookup (used for whole item names / captured values). */
+        /** 精确且区分大小写的查询（用于完整物品名或捕获的变量值）。 */
         public String exact(String term) {
             return term == null ? null : exact.get(term.trim());
         }
@@ -279,7 +277,7 @@ public final class TranslationUtil {
         return sb.toString();
     }
 
-    /** "0|foo\n1|bar" -> {0: foo, 1: bar}. Tolerates leading spaces / bullets before the id. */
+    /** 解析批量响应："0|foo\n1|bar" -> {0: foo, 1: bar}。容忍编号前存在空格或项目符号。 */
     public static Map<Integer, String> parseBatch(String translated, int count) {
         Map<Integer, String> out = new LinkedHashMap<>();
         if (translated == null) return out;

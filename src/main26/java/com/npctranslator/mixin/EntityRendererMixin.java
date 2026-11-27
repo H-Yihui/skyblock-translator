@@ -12,9 +12,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Name tags above entities. On Hypixel, NPC names, their subtitles ("CLICK", job titles) and
- * holograms are armor stands with a custom name, so translating the extracted name tag covers them.
- * Real players are skipped so player names are never touched.
+ * 实体头顶名称标签。在 Hypixel 中，NPC 名称、副标题（如 "CLICK"、职业头衔）以及全息悬浮文字
+ * 本质上都是带自定义名称的盔甲架，因此翻译提取出的 nameTag 即可覆盖这些文本。
+ * 真实玩家实体会被跳过，以确保玩家名称永远不会被修改。
  */
 @Mixin(EntityRenderer.class)
 public abstract class EntityRendererMixin {

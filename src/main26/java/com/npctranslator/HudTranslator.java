@@ -22,11 +22,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /**
- * Scoreboard sidebar + the item name shown above the hotbar when switching items.
+ * 记分板侧边栏与快捷栏上方切换物品时显示的物品名称。
  *
- * Rendering never waits for the network: a line is drawn translated only when a translation is
- * already known (phrase book, dictionary filled by item tooltips, or an earlier background batch).
- * Unknown sidebar lines / item names are queued and translated in the background every 2 s.
+ * 渲染绝不等待网络请求：仅当译文已就绪时（短语库、物品提示框写入的词典或此前后台批次的结果）才绘制译文。
+ * 未知的侧边栏行或物品名称会入队，每 2 秒在后台统一翻译一次。
  */
 public final class HudTranslator {
 
@@ -43,7 +42,7 @@ public final class HudTranslator {
     public static volatile boolean debug = false;
     private static final Set<String> DEBUG_SEEN = ConcurrentHashMap.newKeySet();
 
-    /** Log one line of the translation process (each distinct message once). */
+    /** 记录一条翻译过程调试日志（每条不同消息仅输出一次）。 */
     public static void debugLog(String msg) {
         if (!debug) return;
         if (DEBUG_SEEN.size() > 4000) DEBUG_SEEN.clear();
@@ -60,7 +59,7 @@ public final class HudTranslator {
         executor.scheduleWithFixedDelay(HudTranslator::flushSafely, 3, 2, TimeUnit.SECONDS);
     }
 
-    /** Called when the dictionary is cleared so stale rendered lines disappear. */
+    /** 在清空词典时调用，以清除已失效的渲染缓存。 */
     public static void clearCache() {
         CACHE.clear();
         FAILED.clear();
@@ -77,7 +76,7 @@ public final class HudTranslator {
         return c.autoItemProvider != null ? c.autoItemProvider : ModConfig.TranslationProvider.CUSTOM;
     }
 
-    // ── Sidebar ────────────────────────────────────────────────────────────
+    // ── 侧边栏 ─────────────────────────────────────────────────────────────
 
     public static MutableComponent sidebarRow(Team team, Component name) {
         MutableComponent original = PlayerTeam.formatNameForTeam(team, name);
@@ -105,7 +104,7 @@ public final class HudTranslator {
         }
     }
 
-    /** Translation of one HUD line, or null if none is known yet (then it is queued). */
+    /** 翻译单行 HUD 文本；若尚无已知译文则入队后返回 null。 */
     private static Component translateLine(Component original) {
         String formatted = ComponentFormatting.toFormattedString(original);
         if (formatted.isEmpty()) return null;
@@ -136,12 +135,12 @@ public final class HudTranslator {
         return c != null && c.usePhrasebook ? HudText.translate(formatted, surface) : null;
     }
 
-    /** Player identities are excluded by the Tab hook before reaching this method. */
+    /** 玩家身份条目在到达此方法前已由 Tab 钩子过滤排除。 */
     public static Component tabText(Component original) { return hudText(original, "TAB"); }
     public static Component overlayText(Component original) { return hudText(original, "OVERLAY"); }
     public static Component regionText(Component original) { return hudText(original, "REGION"); }
     public static Component screenTitle(Component original) { return hudText(original, "TITLE"); }
-    /** Boss bar text: quest objectives and timed events; anything else is left as it is. */
+    /** Boss 血条文本：任务目标与限时事件；其余文本保持原样。 */
     public static Component bossBar(Component original) {
         ModConfig c = cfg();
         if (original == null || c == null || !c.enabled || !c.usePhrasebook) return original;
@@ -183,7 +182,7 @@ public final class HudTranslator {
         return translated;
     }
 
-    /** Where the text being looked up is shown, for the coverage report. */
+    /** 记录当前正在查询的文本展示位置，供翻译覆盖率统计使用。 */
     private static final ThreadLocal<String> WHERE = new ThreadLocal<>();
 
     private static Component remember(String formatted, String out) {
@@ -194,15 +193,14 @@ public final class HudTranslator {
         return comp;
     }
 
-    // ── Floating text in the world (NPC names/subtitles, holograms, text displays) ──
+    // ── 世界悬浮文本（NPC 名称/副标题、全息文字、TextDisplay） ──────────────────
 
     private static final Map<String, Component> WORLD_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, Long> WORLD_MISS = new ConcurrentHashMap<>();
 
     /**
-     * Translation of a name tag / text display, or null if none is known yet. Multi-line text is
-     * translated line by line. Misses are re-checked at most every 2 s (background AI results
-     * land in the dictionary and are picked up then).
+     * 翻译名称标签或 TextDisplay；尚无已知译文时返回 null。多行文本按行分别翻译。
+     * 未命中的条目最多每 2 秒重新查询一次（以便拾取后台 AI 写入词典的结果）。
      */
     public static Component worldText(Component original) {
         TextCollector.record(TextCollector.WORLD, "", original);
@@ -216,7 +214,7 @@ public final class HudTranslator {
         }
     }
 
-    /** Text added by other mods (price lines, button tooltips); same lookup as floating text. */
+    /** 其他模组附加的文本（价格行、按钮悬停提示等）；复用世界悬浮文本的查询链路。 */
     public static Component modText(Component original) {
         collectModText(original);
         ModConfig c = cfg();
@@ -239,7 +237,7 @@ public final class HudTranslator {
     private static volatile java.lang.reflect.Constructor<?> gridCtor;
     private static volatile boolean gridBroken = false;
 
-    /** Whether a tooltip line is one of Skyblocker's grid (table) lines. */
+    /** 判断提示框行是否为 Skyblocker 的表格（Grid）行。 */
     public static boolean isGrid(Component line) {
         if (line == null || gridBroken) return false;
         Object contents = line.getContents();
@@ -260,7 +258,7 @@ public final class HudTranslator {
         }
     }
 
-    /** Records a mod tooltip line; price table rows are recorded cell by cell. */
+    /** 采集其他模组的提示行；价格表格行会逐个单元格采集。 */
     @SuppressWarnings("unchecked")
     public static void collectModText(Component line) {
         if (line == null || !TextCollector.enabled()) return;
@@ -278,7 +276,7 @@ public final class HudTranslator {
         }
     }
 
-    /** A grid line with each cell translated, or null when no cell has a translation yet. */
+    /** 翻译表格行中的每个单元格；若没有任何单元格命中译文则返回 null。 */
     @SuppressWarnings("unchecked")
     private static Component gridText(Component line) {
         try {
@@ -345,7 +343,7 @@ public final class HudTranslator {
         }
     }
 
-    /** Whether worldText would now return a translation (used to refresh cached text displays). */
+    /** 判断 worldText 当前是否已有译文（用于刷新已缓存的 TextDisplay）。 */
     public static boolean hasWorldText(Component original) {
         return worldText(original) != null;
     }
@@ -356,7 +354,7 @@ public final class HudTranslator {
         return out;
     }
 
-    /** Phrase book, then dictionary; unknown lines are queued for the background AI batch. */
+    /** 先查短语库再查词典；未知文本行入队等待后台 AI 批量翻译。 */
     private static String lookupLine0(String formatted) {
         if (formatted.isEmpty()) return null;
         if (!TranslationUtil.needsTranslation(formatted)) { debugLog("skip (no English): " + formatted); return null; }
@@ -387,7 +385,7 @@ public final class HudTranslator {
         return null;
     }
 
-    // ── Item name above the hotbar ───────────────────────────────────────────
+    // ── 快捷栏上方物品名称 ───────────────────────────────────────────────────
 
     public static void selectedItemName(GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int width, int color) {
         Component draw = null;
@@ -404,11 +402,11 @@ public final class HudTranslator {
             return;
         }
         int w = font.width(draw);
-        // x was the left edge for the old width; keep the same centre for the new width.
+        // x 原为旧文本宽度下的左边缘坐标；按新宽度居中对齐。
         graphics.textWithBackdrop(font, draw, x + (width - w) / 2, y, w, color);
     }
 
-    /** Reuse what the inventory tooltip translation already stored for this name line. */
+    /** 复用背包提示框翻译中已存入词典的物品名称。 */
     private static Component translateItemName(Component text) {
         String formatted = ComponentFormatting.toFormattedString(text).trim();
         if (formatted.isEmpty()) return null;
@@ -417,7 +415,7 @@ public final class HudTranslator {
         if (!TranslationUtil.needsTranslation(formatted)) return null;
 
         ModConfig c = cfg();
-        // the same order as the name line of the item's tooltip, so both show the same name
+        // 与物品提示框第一行保持一致的匹配顺序，确保两处显示相同的名称
         String named = TableNames.translateReforgedName(formatted);
         if (named == null && c.usePhrasebook) named = PhraseBook.translate(formatted);
         if (named == null) named = TableNames.translateName(formatted);
@@ -425,7 +423,7 @@ public final class HudTranslator {
         if (named == null) named = ItemLines.looseName(formatted);
         if (named != null) return remember(formatted, named);
         TranslationUtil.Template t = c.normalizeNumbers ? TranslationUtil.normalize(formatted) : TranslationUtil.Template.raw(formatted);
-        // 1) dictionary written by tooltip translation (preferred provider first, then any provider)
+        // 1) 查询提示框翻译写入的词典（优先当前配置服务商，再回退任意服务商）
         String tr = TranslationDictionary.get(t.text, provider().name());
         if (tr == null || tr.isEmpty()) {
             for (ModConfig.TranslationProvider p : ModConfig.TranslationProvider.values()) {
@@ -434,7 +432,7 @@ public final class HudTranslator {
             }
         }
         String out = (tr != null && !tr.isEmpty()) ? TranslationUtil.restore(tr, t.numbers) : null;
-        // 2) phrase book, 3) glossary exact name
+        // 2) 短语库，3) 术语表精确匹配
         if (out == null && c.usePhrasebook) out = PhraseBook.translate(formatted);
         if (out == null && c.useGlossary) {
             String plain = TranslationUtil.stripColorCodes(formatted).trim();
@@ -454,7 +452,7 @@ public final class HudTranslator {
         return formatted.substring(0, i);
     }
 
-    // ── Background batch translation ─────────────────────────────────────────
+    // ── 后台批量翻译 ─────────────────────────────────────────────────────────
 
     private static void enqueue(String template) {
         if (!NPCTranslatorClient.aiAllowed()) return;

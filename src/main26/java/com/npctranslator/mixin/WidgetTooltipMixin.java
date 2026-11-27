@@ -17,9 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.List;
 
 /**
- * Hover tooltips of buttons/widgets (e.g. Skyblocker quick navigation). The split lines are cached,
- * so the text is swapped where the cache is built and the cache is dropped once a translation that
- * was missing becomes available.
+ * 按钮或组件（例如 Skyblocker 快捷导航）的悬停提示框。由于拆分后的行文本会被缓存，
+ * 因此在构建缓存时替换译文；当原本缺失的译文后续就绪时，清除旧缓存以触发重新构建。
  */
 @Mixin(Tooltip.class)
 public abstract class WidgetTooltipMixin {

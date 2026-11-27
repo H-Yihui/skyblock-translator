@@ -15,7 +15,7 @@ public class TranslationDictionary {
     private static final File DICT_FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_dict.json");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     
-    // Original Text -> Translated Text
+    // 原文 -> 译文
     private static ConcurrentHashMap<String, String> dictionary = new ConcurrentHashMap<>();
 
     public static void load() {
@@ -66,7 +66,7 @@ public class TranslationDictionary {
         if (original != null) dictionary.remove(provider + ":" + original);
     }
 
-    /** Entries whose original or translation contains the keyword (colour codes ignored, case-insensitive). */
+    /** 查找原文或译文包含关键字的条目（忽略颜色代码，不区分大小写）。 */
     public static java.util.List<java.util.Map.Entry<String, String>> find(String keyword, int limit) {
         java.util.List<java.util.Map.Entry<String, String>> out = new java.util.ArrayList<>();
         String kw = keyword.toLowerCase(java.util.Locale.ROOT);
@@ -98,7 +98,7 @@ public class TranslationDictionary {
                 || TranslationUtil.stripColorCodes(e.getValue()).toLowerCase(java.util.Locale.ROOT).contains(kw);
     }
 
-    /** Menu of an entry key ("CUSTOM@Bazaar ➜ Mining:..." → "Bazaar ➜ Mining"), or null for shared entries. */
+    /** 提取条目键所属的菜单名（如 "CUSTOM@Bazaar ➜ Mining:..." → "Bazaar ➜ Mining"），共享条目返回 null。 */
     public static String menuOf(String key) {
         int colon = key.indexOf(':');
         String ns = colon >= 0 ? key.substring(0, colon) : key;
@@ -106,7 +106,7 @@ public class TranslationDictionary {
         return at >= 0 ? ns.substring(at + 1) : null;
     }
 
-    /** Number of saved entries per menu, most first. */
+    /** 统计每个菜单下保存的条目数，按数量降序排列。 */
     public static java.util.List<java.util.Map.Entry<String, Integer>> menus() {
         java.util.Map<String, Integer> count = new java.util.HashMap<>();
         for (String key : dictionary.keySet()) {
@@ -118,7 +118,7 @@ public class TranslationDictionary {
         return out;
     }
 
-    /** Removes every entry saved under a menu whose name contains the keyword (case-insensitive). */
+    /** 删除所有菜单名称包含关键字（不区分大小写）的已保存条目。 */
     public static int removeMenu(String keyword) {
         String kw = keyword.toLowerCase(java.util.Locale.ROOT);
         int n = 0;
@@ -130,7 +130,7 @@ public class TranslationDictionary {
         return n;
     }
 
-    /** Removes the entries saved under exactly this menu. */
+    /** 删除指定精确菜单名称下的所有已保存条目。 */
     public static int removeMenuExact(String menu) {
         int n = 0;
         for (String key : new java.util.ArrayList<>(dictionary.keySet())) {

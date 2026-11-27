@@ -10,9 +10,9 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Written books (quest log stories, letters): every paragraph of a page is collected ("书本"), and paragraphs
- * with a translation in the term table are shown in Chinese. Pages with clickable or hoverable text are only
- * collected, so their links keep working.
+ * 成书内容（任务日志故事、信件等）：每一页的每个段落都会被采集（分类为“书本”），
+ * 若术语表或短语库中有对应译文则显示中文。包含点击或悬停事件的页面仅做采集而不替换，
+ * 以确保其中的交互链接保持可用。
  */
 public final class BookText {
 

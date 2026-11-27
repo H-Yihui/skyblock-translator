@@ -235,7 +235,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     /** 接收游戏消息：固定译文优先，其次已存译文，最后才排队翻译。 */
     private static void registerChatHandler() {
         ClientReceiveMessageEvents.MODIFY_GAME.register((text, overlay) -> {
-            if (!overlay) TextCollector.record(TextCollector.CHAT, "", text); // action bar is recorded by the Hud hook
+            if (!overlay) TextCollector.record(TextCollector.CHAT, "", text); // 动作栏由 HUD 钩子负责采集
             if (!config.enabled) return text;
             if (overlay) return text;
             String rawText = text.getString();
@@ -359,7 +359,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 Screen cur = ClientAccess.getScreen(client);
                 if (cur instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>
                         && !(cur.getFocused() instanceof net.minecraft.client.gui.components.EditBox)) {
-                    // close the menu properly (tells the server) before showing our settings
+                    // 先规范关闭容器菜单（通知服务端）再打开本模组设置界面
                     if (client.player != null) client.player.closeContainer();
                     openSettings();
                 }
@@ -378,7 +378,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             }
         });
 
-        // Oyun kapanınca (sunucudan ayrılınca) sözlüğü sil
+        // 断线（离开服务器）时清理状态并按需清空词典
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             TRANSLATION_ENGINE.cancelAll();
             // 中文增强版：默认不再删除词典，只有勾选了 clearDictOnDisconnect 才删
@@ -1546,7 +1546,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 JsonObject jsonBody = new JsonObject();
                 jsonBody.addProperty("model", currentModel.modelId);
                 
-                // Extra setting recommended by OpenRouter documentation for routing
+                // OpenRouter 官方文档建议附带的路由请求头设置
                 JsonObject httpReferer = new JsonObject();
                 httpReferer.addProperty("HTTP-Referer", "https://github.com/knutolof06/hypixel-skyblock-npc-and-items-translate");
                 httpReferer.addProperty("X-Title", "Minecraft NPC Translator Mod");
@@ -1631,7 +1631,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         try {
             Component originalMessage = ORIGINAL_MESSAGES.get(msgId);
             if (originalMessage == null) {
-                // Fallback
+                // 回退处理
                 String base64 = MESSAGE_ID_TO_BASE64.get(msgId);
                 if (base64 != null) {
                     String originalText = new String(Base64.getDecoder().decode(base64), java.nio.charset.StandardCharsets.UTF_8);
@@ -1680,8 +1680,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     /**
-     * Cache key of an item = what the player sees (item type, name, lore), not its hidden data:
-     * three identical items with different internal ids share one translation.
+     * 物品缓存键 = 玩家实际看到的内容（物品类型、名称、Lore），而非其隐藏的内部数据：
+     * 三个内部 ID 不同但外观完全一致的物品共享同一份译文。
      */
     static String itemCacheKey(ItemStack stack) {
         int h;
@@ -1692,8 +1692,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
             if (lore != null) for (Component l : lore.lines()) {
                 sb.append('\n').append(OrderBookText.cacheLine(ComponentFormatting.toFormattedString(l)));
             }
-            // numbers left out: Bazaar prices and countdowns change all the time, the item stays the same;
-            // except for shards, whose effect values change with the level (see ShardTooltipTranslator)
+            // 忽略动态数字：集市价格与倒计时时刻变化，但物品本身不变；
+            // 唯独碎片的效果数值会随等级变化（详见 ShardTooltipTranslator）
             h = ShardTooltipTranslator.cacheTemplate(sb.toString()).text.hashCode();
         } catch (Exception e) {
             h = stack.getComponents() != null ? stack.getComponents().hashCode() : 0;
@@ -1711,22 +1711,22 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return c == null || c.translationSource == null ? ModConfig.TranslationSource.TABLE_ONLY : c.translationSource;
     }
 
-    /** AI translation (and its saved results) is used only with the "table + corpus + AI" source. */
+    /** 仅当译文来源选择“校对表 + 社区语料 + AI”时才允许使用 AI 翻译（及其保存的译文）。 */
     public static boolean aiAllowed() {
         return source() == ModConfig.TranslationSource.FULL;
     }
 
-    /** SkyBlockZH community corpus and the extra local rules. */
+    /** 是否允许使用 SkyBlockZH 社区语料及额外的本地规则。 */
     public static boolean corpusAllowed() {
         return source() != ModConfig.TranslationSource.TABLE_ONLY;
     }
 
-    /** Source the built-in data was last loaded for. */
+    /** 最近一次加载内置数据时使用的译文来源配置。 */
     public static ModConfig.TranslationSource loadedSource() {
         return dataSource != null ? dataSource : source();
     }
 
-    /** Rebuild glossary and phrase book after the translation source changed. */
+    /** 切换译文来源后重新构建术语表与短语库。 */
     public static void reloadData() {
         dataSource = source();
         Glossary.invalidate();
@@ -1736,11 +1736,11 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     // ── 中文增强版：按菜单分类保存译文 ──────────────────────────────────
-    /** Menu given to the AI as context while a batch from that menu is translated. */
+    /** 翻译某一菜单批次时传递给 AI 作为上下文的菜单名称。 */
     public static final ThreadLocal<String> MENU_CONTEXT = new ThreadLocal<>();
 
-    /** Title of the open container menu ("Bazaar ➜ Mining"), numbers folded; null outside menus. */
-    /** Whether game text is being recorded (setting "收集游戏原文"). */
+    /** 当前打开容器菜单的规范化标题（例如 "Bazaar ➜ Mining"，数字已折叠）；在菜单外返回 null。 */
+    /** 是否开启了游戏文本采集（对应设置项“收集游戏原文”）。 */
     public static boolean collectEnabled() {
         return config == null || config.collectMenuText;
     }
@@ -1763,12 +1763,12 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return t.length() > 60 ? t.substring(0, 60) : t;
     }
 
-    /** Dictionary namespace: per menu when inside one ("CUSTOM@Bazaar ➜ Mining"), else the provider. */
+    /** 词典命名空间：处于菜单内时按菜单隔离（如 "CUSTOM@Bazaar ➜ Mining"），否则直接使用服务商名。 */
     public static String dictNs(ModConfig.TranslationProvider provider, String menu) {
         return menu == null ? provider.name() : provider.name() + "@" + menu;
     }
 
-    /** This menu's translation first, then the one shared by all menus. */
+    /** 优先查询当前菜单下的专用译文，未命中再回退到所有菜单共享的译文。 */
     public static String dictGet(String template, ModConfig.TranslationProvider provider, String menu) {
         if (menu != null) {
             String s = TranslationDictionary.get(template, dictNs(provider, menu));
@@ -1778,7 +1778,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     // ── 中文增强版：整页翻译 ─────────────────────────────────────────
-    /** Set while we read tooltips ourselves (page translation): the item hook must not touch them. */
+    /** 本模组主动读取提示框（整页翻译/采集）时置为 true：提示框钩子不得修改这些提示框。 */
     public static final ThreadLocal<Boolean> COLLECTING = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private static KeyMapping keyTranslatePage;
     private static KeyMapping keyReport;
@@ -1814,7 +1814,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         pageResultUntil = System.currentTimeMillis() + millis;
     }
 
-    /** Progress box for the page translation, drawn over container screens. */
+    /** 绘制在容器界面左上角的整页翻译进度框。 */
     private static void drawPageProgress(net.minecraft.client.gui.GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.font == null) return;
@@ -1859,7 +1859,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         boolean down = isKeyCurrentlyDown(keyTranslatePage);
         boolean pressed = down && !lastPageState;
         lastPageState = down;
-        // text collection does not depend on any translation setting
+        // 原文采集独立运行，不依赖任何翻译开关
         if (config != null && collectEnabled() && ++collectTick % 20 == 0) {
             try {
                 if (ClientAccess.getScreen(client) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> cs) collectMenu(client, cs);
@@ -1877,7 +1877,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         }
         if (pressed && !(screen.getFocused() instanceof net.minecraft.client.gui.components.EditBox)) {
             if ((isShiftDown() || isCtrlDown()) && !pageRunning) {
-                // Shift/Ctrl + M: drop this menu's saved translations and translate the page again
+                // Shift/Ctrl + M：清除当前菜单已保存的译文并重新整页翻译
                 String menu = menuKey(screen);
                 int n = menu == null ? 0 : TranslationDictionary.removeMenuExact(menu);
                 String suffix = menu == null ? "" : "@" + menu;
@@ -1897,8 +1897,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     /**
-     * Hovered items are recorded whether or not they get translated (item translation by key only,
-     * shown in English with Z, ...). Already-seen lines cost one set lookup.
+     * 无论悬停物品是否被翻译（如仅按按键翻译或受限于译文来源），均采集其文本。
+     * 已采集过的行仅消耗一次集合查询开销。
      */
     public static void collectTooltip(List<Component> tooltip) {
         if (!collectEnabled() || tooltip == null || tooltip.isEmpty()) return;
@@ -1924,7 +1924,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     private static volatile Set<String> lastCollectedItemLines = Collections.emptySet();
     private static volatile long lastCollectedItemAt = 0;
 
-    /** Tooltip lines drawn on screen that are not the hovered item's own lines (other mods' text). */
+    /** 采集屏幕上绘制的、但不属于当前悬停物品自身的提示框行（其他模组附加文本）。 */
     private static void collectRenderedTooltip(List<Component> components) {
         if (components == null || components.isEmpty() || !collectEnabled()) return;
         try {
@@ -1941,7 +1941,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     private static int collectTick = 0;
     private static int lastCollectSignature = 0;
 
-    /** Writes the names and descriptions of the items in an open menu to the menu text file. */
+    /** 将当前打开菜单内所有物品的名称与描述写入采集文件。 */
     private static void collectMenu(Minecraft client, net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen) {
         String menu = menuKey(screen);
         if (menu == null || client.player == null || client.level == null) return;
@@ -1971,7 +1971,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 String f = ComponentFormatting.toFormattedString(tooltip.get(i)).trim();
                 lines.add(f);
                 if (f.isEmpty()) continue;
-                // Deduplication and the first translation lookup happen on the collector worker.
+                // 去重与首次本地译文查询均在采集后台工作线程中完成。
                 TextCollector.record(i == 0 ? TextCollector.ITEM_NAME : TextCollector.ITEM_LINE, menu, f, null);
             }
             TextCollector.recordSentences(menu, lines);
@@ -1989,7 +1989,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         }
     }
 
-    /** Collect every item of the open menu and translate all of them with a few batched requests. */
+    /** 收集当前打开菜单的所有物品，并以少量合并批次进行整页翻译。 */
     private static void translatePage(Minecraft client, net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen, boolean manual) {
         final String menu = menuKey(screen);
         if (pageRunning) {
@@ -2006,7 +2006,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             if (slot.hasItem() && !(slot.container instanceof net.minecraft.world.entity.player.Inventory)) slots.add(slot);
         }
         if (slots.isEmpty()) {
-            // the player's own inventory screen: translate the inventory instead
+            // 玩家自身的背包界面：改为翻译背包槽位中的物品
             for (net.minecraft.world.inventory.Slot slot : screen.getMenu().slots) if (slot.hasItem()) slots.add(slot);
         }
         Map<String, List<String>> items = new LinkedHashMap<>();
@@ -2112,7 +2112,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         });
     }
 
-    /** "Hyperion · 别称 神剑 / Hype" under a translated item name. */
+    /** 在已翻译的物品名称下方显示英文原名与社区别称（如 "Hyperion · 别称 神剑 / Hype"）。 */
     private static void appendNameSubtitle(ItemStack stack, List<Component> tooltip) {
         ModConfig.EnchantHintMode mode = config.nameSubtitleMode != null ? config.nameSubtitleMode : ModConfig.EnchantHintMode.ALWAYS;
         if (mode == ModConfig.EnchantHintMode.OFF || tooltip.isEmpty()) return;
@@ -2121,7 +2121,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             String en = TranslationUtil.stripColorCodes(ComponentFormatting.toFormattedString(stack.getHoverName())).trim();
             String base = TableNames.baseName(en);
             if (base == null) return;
-            if (tooltip.get(0).getString().trim().equals(en)) return; // the name is still in English
+            if (tooltip.get(0).getString().trim().equals(en)) return; // 名称仍为英文时跳过
             MutableComponent line = Component.literal(en).withStyle(ChatFormatting.DARK_GRAY);
             List<String> aliases = TableNames.aliases(base);
             if (!aliases.isEmpty()) {
@@ -2129,13 +2129,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     .append(Component.translatable("npctranslator.tooltip.subtitle.aliases").withStyle(ChatFormatting.DARK_GRAY))
                     .append(Component.literal(" " + String.join(" / ", aliases)).withStyle(ChatFormatting.GRAY));
             }
-            MOD_TRANSLATED.add(line); // our own line: not other mods' text, not to be translated or collected
+            MOD_TRANSLATED.add(line); // 本模组自己添加的行：不属于其他模组文本，不参与翻译与采集
             tooltip.add(1, line);
         } catch (Exception ignored) {}
     }
 
     // ── 中文增强版：附魔副标题 ─────────────────────────────────────────
-    /** Puts each enchantment's note right under the line where that enchantment appears. */
+    /** 将每条附魔的说明副标题紧贴插入到对应附魔行下方。 */
     private static void appendEnchantHints(List<Component> tooltip) {
         ModConfig.EnchantHintMode mode = config.enchantHintMode != null ? config.enchantHintMode : ModConfig.EnchantHintMode.SHIFT;
         if (mode == ModConfig.EnchantHintMode.OFF) return;
@@ -2158,7 +2158,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             if (seen.size() > 30) break;
         }
         if (!show && lastEnchantLine >= 0) {
-            // after the enchantment paragraph (its descriptions), not between a name and its description
+            // 插入在整个附魔段落（含其描述）之后，避免插在附魔名称和描述之间
             int at = lastEnchantLine + 1;
             for (int k = at; k < tooltip.size() && k <= lastEnchantLine + 8; k++) {
                 if (tooltip.get(k).getString().isBlank()) { at = k; break; }
@@ -2171,7 +2171,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     private static boolean isShiftDown() {
         Minecraft client = Minecraft.getInstance();
         if (client == null) return false;
-        for (int code : new int[]{340, 344}) { // GLFW left / right shift
+        for (int code : new int[]{340, 344}) { // GLFW 左 / 右 Shift 键
             try {
                 try {
                     java.lang.reflect.Method m = InputConstants.class.getMethod("isKeyDown", int.class);
@@ -2188,10 +2188,10 @@ public class NPCTranslatorClient implements ClientModInitializer {
     // ── 中文增强版：其他模组加进提示框的文字（价格行、按钮提示等） ──────────
     private static volatile Set<String> lastItemLines = Collections.emptySet();
     private static volatile long lastItemLinesAt = 0;
-    /** Mod lines we already replaced; never sent again to the item's extra-line translation. */
+    /** 我们已替换过的其他模组文本行；不再重复送入物品额外行翻译。 */
     private static final Set<Component> MOD_TRANSLATED = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
-    /** Lines that are neither the item name nor its lore were added by other mods: translate them. */
+    /** 既非物品名也非物品 Lore 的行由其他模组添加：尝试对其进行翻译。 */
     private static void translateForeignLines(ItemStack stack, List<Component> tooltip) {
         Set<String> own = new HashSet<>();
         try {
@@ -2199,11 +2199,11 @@ public class NPCTranslatorClient implements ClientModInitializer {
             net.minecraft.world.item.component.ItemLore lore = stack.get(net.minecraft.core.component.DataComponents.LORE);
             if (lore != null) for (Component l : lore.lines()) own.add(l.getString());
         } catch (Exception ignored) {}
-        if (own.size() <= 1) return; // no lore: probably not a SkyBlock item, leave it alone
+        if (own.size() <= 1) return; // 无 Lore：大概率不是 SkyBlock 物品，保持原样
         for (int i = 0; i < tooltip.size(); i++) {
             Component line = tooltip.get(i);
             String plain = line.getString();
-            boolean grid = HudTranslator.isGrid(line); // Skyblocker price table rows: text lives in the cells
+            boolean grid = HudTranslator.isGrid(line); // Skyblocker 价格表格行：文本存放在单元格内
             if (!grid && (plain.isBlank() || own.contains(plain))) continue;
             if (HudTranslator.debug) HudTranslator.debugLog("item hook, mod line: " + ComponentFormatting.toFormattedString(line));
             Component t = HudTranslator.modText(line);
@@ -2215,8 +2215,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     /**
-     * Called for every tooltip about to be drawn. Lines that appeared after our item hook (added
-     * by mods that run later) or tooltips that are not item tooltips at all are translated here.
+     * 对即将绘制到屏幕上的每个提示框调用。晚于物品钩子之后才出现的行（由更晚执行的模组添加），
+     * 或根本不是物品提示框的文本，均在此处进行翻译。
      */
     public static List<Component> processRenderedTooltip(List<Component> components) {
         List<Component> out = processRenderedTooltip0(components);
@@ -2265,7 +2265,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         if (!config.enabled) return;
         if (tooltip.isEmpty()) return;
 
-        // Skip if already handled by ItemStack tooltip mapping (tracked in memory)
+        // 若已由 ItemStack 提示框映射处理过（记录在内存中）则跳过
         if (PROCESSED_TOOLTIPS.containsKey(tooltip)) return;
 
         for (Component t : tooltip) {
@@ -2274,7 +2274,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 || str.contains("Translated by") || str.contains("to translate with") || str.contains("Press [")) return;
         }
 
-        // Create a cache key from the tooltip content itself since we don't have an ItemStack
+        // 脱离 ItemStack 时，直接根据提示框文本内容构造缓存键
         StringBuilder content = new StringBuilder();
         StringBuilder marketContent = new StringBuilder();
         boolean market = false;
@@ -2283,7 +2283,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             market |= OrderBookText.collectionTemplate(text) != null;
             marketContent.append('\n').append(OrderBookText.cacheLine(text));
         }
-        if (content.length() < 10) return; // Too short to be an item lore usually
+        if (content.length() < 10) return; // 过短的文本通常不是物品描述
 
         String lang = getEffectiveLanguageCode();
         String visibleKey = market ? TranslationUtil.normalize(marketContent.toString()).text : content.toString();
@@ -2317,11 +2317,11 @@ public class NPCTranslatorClient implements ClientModInitializer {
             }
         }
 
-        // Toggle off if same key pressed while already translated with that provider
+        // 若使用同一服务商翻译期间再次按下相同按键，则切换回原文
         if (googleJustPressed && config.enableGoogleItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_G")) {
             TOGGLED_THIS_TICK.add(cacheKey + "_G");
             if (isAlreadyTranslated && currentProvider == ModConfig.TranslationProvider.GOOGLE) {
-                // Same key pressed → revert
+                // 再次按下相同按键 → 还原原文
                 ACTIVE_TRANSLATED_ITEMS.remove(cacheKey); REVERTED_ITEMS.add(cacheKey); unrememberItem(tooltip);
                 TRANSLATED_PROVIDER_CACHE.remove(cacheKey); ITEM_CACHE.remove(cacheKey); ITEM_LINE_MAP.remove(cacheKey);
             } else {
@@ -2392,14 +2392,14 @@ public class NPCTranslatorClient implements ClientModInitializer {
         }
 
         boolean isTranslated = ACTIVE_TRANSLATED_ITEMS.contains(cacheKey) && ITEM_CACHE.containsKey(cacheKey);
-        // Check if there's an API error message stored
+        // 检查缓存中是否存有 API 错误提示信息
         boolean hasError = !ACTIVE_TRANSLATED_ITEMS.contains(cacheKey) && ITEM_CACHE.containsKey(cacheKey) 
                            && ITEM_CACHE.get(cacheKey).stream().anyMatch(t -> t.getString().startsWith("⚠"));
         
         if (isTranslated) {
             ModConfig.TranslationProvider provider = TRANSLATED_PROVIDER_CACHE.getOrDefault(cacheKey, ModConfig.TranslationProvider.CUSTOM);
             
-            // "tikli olmayan item altında yazısı çıkmasın google tranlate dahil"
+            // 未启用的服务商不在物品底部显示翻译标识（包括 Google 翻译）
             boolean providerEnabled = false;
             switch(provider) {
                 case GOOGLE: providerEnabled = config.enableGoogleItem; break;
@@ -2415,8 +2415,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 Map<String, List<Component>> lineMap = ITEM_LINE_MAP.get(cacheKey);
                 try {
                     if (lineMap != null) {
-                        // Replace only the lines we translated. Lines added by other mods (prices, etc.)
-                        // or lines that changed since the translation stay exactly as they are.
+                        // 仅替换我们已翻译的行；其他模组添加的行（如价格）或翻译后发生变化的行保持原样。
                         List<Component> rebuilt = new ArrayList<>(tooltip.size());
                         List<String> unmatched = null;
                         for (Component line : tooltip) {
@@ -2428,8 +2427,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                             }
                             List<Component> repl = lineMap.get(key);
                             if (repl == null) {
-                                // Countdowns / changing numbers: the line text is new every second, but its
-                                // number-free template is already in the dictionary -> use it right away.
+                                // 倒计时或动态变化的数字：文本每秒都在变，但其去数字模板已在词典中 -> 直接复用。
                                 String byTemplate = templateTranslation(key, provider);
                                 if (byTemplate != null) {
                                     List<Component> c = List.of(ComponentFormatting.parseColorCodes(byTemplate));
@@ -2439,7 +2437,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                 }
                                 rebuilt.add(line);
                                 if (MOD_TRANSLATED.contains(line)) continue;
-                                // e.g. the extra lines shown while holding Shift, or price lines from other mods
+                                // 例如按住 Shift 展开的额外行，或其他模组附加的价格行
                                 if (TranslationUtil.needsTranslation(key)) {
                                     if (unmatched == null) unmatched = new ArrayList<>();
                                     unmatched.add(key);
@@ -2468,7 +2466,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             }
         } else if (PENDING_ITEMS.contains(cacheKey)) {
             try {
-                // Animated spinner: cycles through frames every ~10 ticks
+                // 加载动画：约每 10 tick 切换一帧
                 String[] spinnerFrames = {"⏳", "⌛"};
                 String[] dotFrames = {"", ".", "..", "..."};
                 String spinner = spinnerFrames[(int)((animationTick / 10) % spinnerFrames.length)];
@@ -2480,7 +2478,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     .withStyle(ChatFormatting.YELLOW, ChatFormatting.ITALIC));
             } catch (Exception ignored) {}
         } else if (hasError) {
-            // Show the error message stored in cache
+            // 显示缓存中保存的错误信息
             try {
                 tooltip.add(Component.empty());
                 ITEM_CACHE.get(cacheKey).forEach(tooltip::add);
@@ -2493,15 +2491,15 @@ public class NPCTranslatorClient implements ClientModInitializer {
             TRANSLATED_PROVIDER_CACHE.put(cacheKey, remembered);
             triggerTranslation(tooltip, cacheKey, remembered);
         } else if ((config.autoTranslateItems || !aiAllowed()) && !REVERTED_ITEMS.contains(cacheKey) && !ACTIVE_TRANSLATED_ITEMS.contains(cacheKey)) {
-            // without AI the translation is local and free: every item is translated automatically
-            // Auto translate items logic
+            // 未启用 AI 时翻译完全本地且免费：自动翻译所有物品
+            // 自动翻译物品逻辑
             ModConfig.TranslationProvider autoProvider = config.autoItemProvider != null ? config.autoItemProvider : ModConfig.TranslationProvider.CUSTOM;
             ACTIVE_TRANSLATED_ITEMS.add(cacheKey);
             TRANSLATED_PROVIDER_CACHE.put(cacheKey, autoProvider);
             triggerTranslation(tooltip, cacheKey, autoProvider);
         }
 
-        // Market values can be shown in Chinese on the first hover while the rest loads off-thread.
+        // 其余文本在后台线程加载期间，市场价格等行可在首次悬停时立即显示中文。
         if (!isTranslated && config.usePhrasebook && ACTIVE_TRANSLATED_ITEMS.contains(cacheKey)
                 && !REVERTED_ITEMS.contains(cacheKey)) {
             for (int i = 0; i < tooltip.size(); i++) {
@@ -2516,7 +2514,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return PENDING_ITEMS.contains(cacheKey);
     }
 
-    /** Shortcut hints at the very bottom of item tooltips. */
+    /** 物品提示框最底部的快捷键提示。 */
     private static void renderShortcutsFooter(List<Component> tooltip, boolean isTranslated, boolean isPending, String cacheKey) {
         try {
             if (isPending) return;
@@ -2551,7 +2549,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     private static final java.util.regex.Pattern WORD = java.util.regex.Pattern.compile("[A-Za-z]{2,}");
 
-    /** Dictionary translation of a line via its number-free template, or null. */
+    /** 通过去数字模板从词典查询单行译文，未命中返回 null。 */
     private static String templateTranslation(String formatted, ModConfig.TranslationProvider provider) {
         if (formatted.isEmpty() || provider == null || !config.normalizeNumbers) return null;
         TranslationUtil.Template t = TranslationUtil.normalize(formatted);
@@ -2564,8 +2562,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
     private static final Map<String, Long> EXTRA_LAST = new ConcurrentHashMap<>();
 
     /**
-     * Lines that show up after an item was translated (Shift details, other mods' price lines,
-     * changed lore) are translated in the background and added to that item's line map.
+     * 物品已翻译后新出现的行（如按 Shift 显示的详情、其他模组价格行、发生变化的 Lore）
+     * 在后台异步翻译并补充到该物品的行映射表中。
      */
     private static void translateExtraLines(String cacheKey, List<String> lines, ModConfig.TranslationProvider provider) {
         Map<String, List<Component>> lineMap = ITEM_LINE_MAP.get(cacheKey);
@@ -2620,7 +2618,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                         for (String wrapped : PhraseMatcher.wrap(e.getValue(), 64)) out.add(ComponentFormatting.parseColorCodes(wrapped));
                         map.put(e.getKey(), out);
                     }
-                    // Lines that could not be translated are remembered as-is so they are not retried every frame.
+                    // 无法翻译的行也按原样记住，避免每帧重复尝试翻译。
                     for (String line : todo) map.putIfAbsent(line, List.of(ComponentFormatting.parseColorCodes(line)));
                 }
             } catch (Exception e) {
@@ -2656,32 +2654,31 @@ public class NPCTranslatorClient implements ClientModInitializer {
         String langCode = getEffectiveLanguageCode();
         String targetLang = config.useGameLanguage ? ("the language for locale code: " + langCode) : config.targetLanguage.englishName;
 
-        // Create a snapshot of the tooltip on the main thread to avoid ConcurrentModificationException
-        // since the main thread might modify the tooltip (e.g. adding shortcuts) while we iterate async.
+        // 在主线程先拷贝提示框快照，防止异步遍历期间主线程修改提示框（如追加快捷提示）引发 ConcurrentModificationException。
         List<Component> tooltipSnapshot = new ArrayList<>(tooltip);
         final String menu = currentMenu();
 
         Runnable task = () -> {
             try {
-                String providerName = provider.name(); // e.g. "GOOGLE", "GEMINI", "CUSTOM"
+                String providerName = provider.name(); // 例如 "GOOGLE"、"GEMINI"、"CUSTOM"
                 List<String> allLinesOriginal = new ArrayList<>();
                 for (Component line : tooltipSnapshot) {
                     allLinesOriginal.add(ComponentFormatting.toFormattedString(line).trim());
                 }
                 int n = allLinesOriginal.size();
 
-                // 0) Phrase book / enchant lists; wrapped lore sentences are joined before going to the AI.
+                // 0) 短语库 / 附魔列表优先；折行描述句在送往 AI 前先拼接为整句。
                 boolean forceAi = FORCE_AI_ITEMS.remove(cacheKey);
                 ItemLines.Plan plan = ItemLines.plan(allLinesOriginal, config.usePhrasebook && !forceAi);
 
-                // 1) Translate only the templates we have never seen (numbers already replaced by {n}).
+                // 1) 仅翻译从未见过的模板（数字已替换为 {n}）。
                 LinkedHashSet<String> missingSet = new LinkedHashSet<>();
                 ItemLines.collectMissing(plan, provider, menu, missingSet);
                 if (!missingSet.isEmpty()) {
                     ItemLines.translateMissing(missingSet, provider, 25, menu);
                 }
 
-                // 2) Lines with numbers whose template failed get one raw (uncached) retry.
+                // 2) 若带数字的行在模板模式下失败，则按原始文本（不缓存）额外重试一次。
                 String[] raw = new String[n];
                 List<String> retryLines = new ArrayList<>();
                 List<Integer> retryIdx = new ArrayList<>();
@@ -2727,7 +2724,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 PENDING_ITEMS.remove(cacheKey);
             }
         };
-        // A cold local lookup can still scan many templates; never run it on the render thread.
+        // 即使是冷门本地查询也可能扫描大量模板；绝不在渲染线程执行。
         CompletableFuture.runAsync(task);
     }
 
@@ -2763,7 +2760,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             case "fil_ph":
             case "tl_ph":
                 return "tl";
-            case "brb": // Brabantian -> Dutch
+            case "brb": // 布拉班特语 -> 荷兰语
             case "vls_be":
             case "zea_nl":
             case "li_li":

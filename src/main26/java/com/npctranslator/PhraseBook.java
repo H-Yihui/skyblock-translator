@@ -15,10 +15,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * config/npc_translator_phrasebook.json — fixed sentence translations
- * ({"entries":[{"en":"You don't have enough %s!","zh":"你的%s不足!"}, ...]}).
- * Loaded in the background at start-up; until it is ready every lookup simply misses.
- * Re-read automatically when the file changes.
+ * config/npc_translator_phrasebook.json — 固定句式翻译表
+ * （格式：{"entries":[{"en":"You don't have enough %s!","zh":"你的%s不足!"}, ...]}）。
+ * 启动时在后台异步加载；未就绪前所有查询均直接未命中。文件发生变更时会自动重新读取。
  */
 public final class PhraseBook {
 
@@ -47,7 +46,7 @@ public final class PhraseBook {
     private static void load() {
         long mod = FILE.exists() ? FILE.lastModified() : 0L;
         List<String[]> entries = new ArrayList<>();
-        // The user's file comes first: the matcher keeps the first entry for a sentence, so user edits win.
+        // 用户自定义文件优先：匹配器保留同一句式的首条记录，从而确保用户修改生效。
         if (mod != 0L) {
             try (Reader r = new InputStreamReader(Files.newInputStream(FILE.toPath()), StandardCharsets.UTF_8)) {
                 readEntries(r, entries);
@@ -107,12 +106,12 @@ public final class PhraseBook {
     private static final java.util.regex.Pattern LEVELLED = java.util.regex.Pattern.compile("^\\[Lvl ?(\\d+)\\] (.+)$");
     private static final java.util.regex.Pattern TIERED = java.util.regex.Pattern.compile("^(.*[A-Za-z].*?) ([IVXLCDM]+|\\d+)$");
 
-    /** "Trade", "Crop", "Widget": the word that follows a name, alone. */
+    /** "Trade"、"Crop"、"Widget"：单独出现或紧跟在名称之后的后缀词。 */
     static String suffixWord(String w) {
         return SUFFIXES.get(w);
     }
 
-    /** A placeholder value: glossary term as a whole, or its words with numbers/icons around them ("+75 ❤ Health"). */
+    /** 占位符值翻译：优先按完整术语表词条匹配，或剥离前后的数字与图标后翻译核心词（如 "+75 ❤ Health"）。 */
     static String translateValue(String v) {
         TranslationUtil.GlossaryIndex g = Glossary.index();
         String z = g.exact(v);
@@ -122,19 +121,19 @@ public final class PhraseBook {
             String core = g.exact(m.group(2));
             if (core != null) return m.group(1) + core + m.group(3);
         }
-        // "Coal IX", "Farming 25": a name with its tier or level
+        // "Coal IX"、"Farming 25"：带阶级或等级的名称
         java.util.regex.Matcher t = TIERED.matcher(v);
         if (t.matches()) {
             String head = translateValue(t.group(1));
             if (!head.equals(t.group(1))) return head + " " + t.group(2);
         }
-        // "[Lvl 1] Skeleton": a pet with its level
+        // "[Lvl 1] Skeleton"：带等级的宠物名称
         java.util.regex.Matcher lvl = LEVELLED.matcher(v);
         if (lvl.matches()) {
             String rest = translateValue(lvl.group(2));
             if (!rest.equals(lvl.group(2))) return "[等级 " + lvl.group(1) + "] " + rest;
         }
-        // "Wheat Fortune", "Gold Ingot Collection", "Mining Skill", "Enchanted Clock Recipe": a name and a word
+        // "Wheat Fortune"、"Gold Ingot Collection"、"Mining Skill"、"Enchanted Clock Recipe"：名称加后缀词
         java.util.regex.Matcher sfx = SUFFIXED.matcher(v);
         if (sfx.matches()) {
             String head = translateValue(sfx.group(1));
@@ -161,7 +160,7 @@ public final class PhraseBook {
         }
     }
 
-    /** Current matcher or null (not loaded yet). Checks for file changes at most every 5 s. */
+    /** 当前匹配器；尚未加载完成时返回 null。最多每 5 秒检查一次文件修改时间。 */
     private static PhraseMatcher current() {
         long now = System.currentTimeMillis();
         if (now - lastCheck > 5000) {
@@ -181,13 +180,13 @@ public final class PhraseBook {
         return m == null ? 0 : m.size();
     }
 
-    /** §-formatted line in, §-formatted Chinese line out, or null. */
+    /** 输入带 § 格式码的英文行，返回带 § 格式码的中文行，未命中返回 null。 */
     public static String translate(String formatted) {
         PhraseMatcher m = current();
         return m == null ? null : TermFixes.apply(m.translate(formatted));
     }
 
-    /** See {@link PhraseMatcher#translateLines}; returns all-null when not loaded. */
+    /** 参见 {@link PhraseMatcher#translateLines}；尚未加载时返回全 null 数组。 */
     public static String[] translateLines(List<String> formattedLines) {
         PhraseMatcher m = current();
         if (m == null) return new String[formattedLines.size()];

@@ -11,11 +11,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Fixed-translation phrase book (pure Java, no Minecraft classes).
+ * 固定句式短语库（纯 Java 实现，不依赖任何 Minecraft 类）。
  *
- * Entries are English templates with printf-style placeholders ({@code %s}, {@code %1$s}) and a
- * Chinese template that may carry its own § colour codes. A line matches when its colour-stripped,
- * whitespace-collapsed text equals the template with each placeholder capturing a non-empty value.
+ * 每条词条包含带 printf 风格占位符（{@code %s}、{@code %1$s}）的英文模板，以及可自带 § 颜色代码的中文模板。
+ * 当某行去除颜色并折叠空白后，与模板匹配且每个占位符均捕获到非空值时即视为命中。
  */
 public final class ShardPhraseMatcher {
 
@@ -24,7 +23,7 @@ public final class ShardPhraseMatcher {
     private static final Pattern LEADING_CODES = Pattern.compile("^((?:§[0-9a-fk-orA-FK-OR])+)");
     private static final Pattern WS = Pattern.compile("[\\s  ]+");
 
-    /** Hypixel's resource-pack private-use stat icons -> the generic symbols used in the corpus. */
+    /** Hypixel 资源包私用区属性图标 -> 语料中使用的通用符号映射。 */
     private static final Map<Character, Character> GLYPHS = new HashMap<>();
     static {
         char[][] g = {
@@ -42,13 +41,13 @@ public final class ShardPhraseMatcher {
     private static final class Template {
         final Pattern pattern;
         final String zh;
-        /** Literal characters of the template: more specific templates are tried first. */
+        /** 模板中的字面字符数：越具体的模板越优先尝试。 */
         int literal;
         Template(Pattern pattern, String zh) { this.pattern = pattern; this.zh = zh; }
     }
 
     private final Map<String, String> exact = new HashMap<>();
-    /** "Speed" -> "速度": labels of "Label: value" lines, taken from the entries. */
+    /** "Speed" -> "速度"：从词条中统计提取的 "Label: value" 类属性标签映射。 */
     private final Map<String, String> labels = new HashMap<>();
     private final Map<String, Map<String, Integer>> labelVotes = new HashMap<>();
     private final Map<String, List<Template>> buckets = new HashMap<>();
@@ -63,7 +62,7 @@ public final class ShardPhraseMatcher {
         this(entries, false);
     }
 
-    /** Opt-in for Bazaar shard effects: +5 and 0→+5 share the same table template. */
+    /** 针对 Bazaar 碎片效果的可选开关：+5 与 0→+5 共用同一张表格模板。 */
     public ShardPhraseMatcher(List<String[]> entries, boolean upgradeValues) {
         this.upgradeValues = upgradeValues;
         for (String[] e : entries) {
@@ -77,11 +76,11 @@ public final class ShardPhraseMatcher {
             if (best != null) labels.put(v.getKey(), best);
         }
         labelVotes.clear();
-        // "Grants +%s ❤ Health." before "Grants %1$s %2$s %3$s." (stable: earlier user entries still win ties)
+        // "Grants +%s ❤ Health." 优先于 "Grants %1$s %2$s %3$s."（稳定排序：字面数相同时较早的用户条目仍胜出）
         for (List<Template> list : buckets.values()) list.sort((x, y) -> Integer.compare(y.literal, x.literal));
     }
 
-    /** Optional: translate captured values (e.g. location names) before they are put back. */
+    /** 可选：在填回模板前先对捕获值（例如地名）进行翻译。 */
     public ShardPhraseMatcher withValueTranslator(UnaryOperator<String> fn) {
         this.valueTranslator = fn == null ? UnaryOperator.identity() : fn;
         return this;
@@ -92,11 +91,11 @@ public final class ShardPhraseMatcher {
     private static final Pattern EN_LABEL_ENTRY = Pattern.compile("^([A-Z][A-Za-z' \\-]{0,30}):(.*)$");
     private static final Pattern ZH_LABEL_ENTRY = Pattern.compile("^((?:§.)*)([^:：]{1,20}?)\\s*[:：](.*)$");
 
-    /** Collect "Label: value" → "标签: value" so stat lines can be translated label-only. */
+    /** 收集 "Label: value" → "标签: value" 映射，使纯数值属性行可以只翻译标签。 */
     private void voteLabel(String key, String zh) {
         Matcher e = EN_LABEL_ENTRY.matcher(key);
         if (!e.matches()) return;
-        // the value part must be a value, not words ("Damage: 5 per second" is not a stat line)
+        // 值部分必须是纯数值/符号而非英文单词（例如 "Damage: 5 per second" 不算纯属性行）
         if (e.group(2).replaceAll("%(?:\\d+\\$)?s", "").matches(".*[A-Za-z]{2,}.*")) return;
         Matcher z = ZH_LABEL_ENTRY.matcher(zh.trim());
         if (!z.matches()) return;
@@ -115,7 +114,7 @@ public final class ShardPhraseMatcher {
             size++;
             return;
         }
-        // Build an anchored regex: literals quoted, each placeholder captures a non-empty value.
+        // 构造带首尾锚定的正则：字面文本转义，每个占位符捕获非空值。
         StringBuilder re = new StringBuilder("^");
         int last = 0;
         m.reset();
@@ -123,8 +122,8 @@ public final class ShardPhraseMatcher {
             String prefix = key.substring(last, m.start());
             if (upgradeValues && prefix.endsWith("+")) {
                 re.append(Pattern.quote(prefix.substring(0, prefix.length() - 1)));
-                // Keep the entire old→new value in the capture, including its sign.
-                // The empty alternative is allowed only for a numeric upgrade.
+                // 将完整的“旧值→新值”（含正负号）整体留在捕获组中。
+                // 仅在出现数字升级格式时才允许空前缀分支。
                 re.append("(?:(?=" + UPGRADE_START + ")|\\+)");
             } else {
                 re.append(Pattern.quote(prefix));
@@ -134,10 +133,10 @@ public final class ShardPhraseMatcher {
         }
         re.append(Pattern.quote(key.substring(last))).append('$');
         String literal = PH.matcher(key).replaceAll(" ").trim();
-        // "%s: %s" would match everything; a literal needs a real word or a non-ASCII symbol ("⏣ %s").
-        // Too-generic templates ("You %s", "Your %s") would swallow unrelated sentences.
+        // 诸如 "%s: %s" 会吞掉一切文本；字面部分至少需要有实义单词或非 ASCII 符号（如 "⏣ %s"）。
+        // 过于宽泛的模板（如 "You %s"、"Your %s"）会误伤无关句子。
         boolean symbol = literal.chars().anyMatch(ch -> ch > 0x7F);
-        // "Speed: +%s", "Fear: %s": a template that starts with its own label is specific enough
+        // "Speed: +%s"、"Fear: %s"：以自身标签开头的模板已足够具体
         boolean label = literal.matches("[A-Za-z][A-Za-z '\\-]*:[\\s+\\-%x]*");
         int letters = literal.replaceAll("[^A-Za-z]", "").length();
         if (!symbol && !label && letters < 6) return;
@@ -148,8 +147,8 @@ public final class ShardPhraseMatcher {
     }
 
     /**
-     * Fragments cut from longer corpus sentences keep their original numbers ("for %2$s seconds."
-     * with only one value): number the placeholders by their order in the English text instead.
+     * 从长语料句中切分出的片段可能保留着原始占位符序号（如仅含一个值的 "for %2$s seconds."）：
+     * 改为按英文片段中占位符的实际出现顺序重新编号。
      */
     private static String renumber(String en, String zh) {
         Matcher m = PH.matcher(en);
@@ -174,7 +173,7 @@ public final class ShardPhraseMatcher {
         return sb.toString();
     }
 
-    /** Bucket by the first word when the template starts with literal text, else "*". */
+    /** 若模板以字面文本开头，则按首词分桶，否则放入通用桶 "*"。 */
     private static String bucketKey(String normalizedText) {
         if (normalizedText.startsWith("%")) return "*";
         int sp = normalizedText.indexOf(' ');
@@ -183,7 +182,7 @@ public final class ShardPhraseMatcher {
         return w.toLowerCase(Locale.ROOT);
     }
 
-    /** Strip colours, fold private-use glyphs, collapse whitespace, trim. */
+    /** 去除颜色代码、折叠私用区图标、合并空白并去首尾空格。 */
     public static String normalize(String s) {
         if (s == null) return "";
         String plain = CODE.matcher(s).replaceAll("");
@@ -197,8 +196,7 @@ public final class ShardPhraseMatcher {
     }
 
     /**
-     * Translate one line given as a §-formatted string. Returns a §-formatted Chinese line,
-     * or null when no entry matches.
+     * 翻译一行带 § 格式码的字符串。返回带 § 格式码的中文行；若无词条匹配则返回 null。
      */
     public String translate(String formatted) {
         if (formatted == null || formatted.isEmpty()) return null;
@@ -210,14 +208,14 @@ public final class ShardPhraseMatcher {
         return result;
     }
 
-    /** A stat line "§7Speed: §f+1 §9(+1)": its label, translated, with the value part left exactly as it is. */
+    /** 属性行（如 "§7Speed: §f+1 §9(+1)"）：仅翻译标签，数值部分原样保留。 */
     private static final Pattern STAT_LINE = Pattern.compile("^([\\s  ]*(?:§[0-9a-fk-or])*)([A-Z][A-Za-z' \\-]{0,30}?)((?:§[0-9a-fk-or])*):(.*)$");
 
     private String statLine(String formatted) {
         Matcher m = STAT_LINE.matcher(formatted);
         if (!m.matches()) return null;
         String rest = m.group(4);
-        // only values, symbols and colour codes after the label: no words to translate
+        // 标签后仅剩数值、符号与颜色代码，没有需要翻译的英文词
         if (CODE.matcher(rest).replaceAll("").matches(".*[A-Za-z]{2,}.*")) return null;
         String zh = labels.get(m.group(2).trim());
         if (zh == null) return null;
@@ -243,7 +241,7 @@ public final class ShardPhraseMatcher {
             }
             String split = splitFields(formatted);
             if (split != null) return split;
-            // a single "Label: value" whose label is known (e.g. "Mana Cost: 150")
+            // 单个已知标签的 "Label: value" 行（例如 "Mana Cost: 150"）
             String body = formatted.replaceFirst("^[\\s  ]+", "");
             return LABEL_VALUE.matcher(body).matches() ? translateField(body) : null;
         }
@@ -256,22 +254,22 @@ public final class ShardPhraseMatcher {
     }
 
     private static final Pattern LABEL_INSIDE = Pattern.compile("[A-Za-z]{2,}:(\\s|$)");
-    /** Whitespace followed by a "Label:" (1–4 words, first one capitalised), colour codes allowed. */
+    /** 空白后紧跟 "Label:"（1~4 个单词，首词大写），允许穿插颜色代码。 */
     private static final Pattern FIELD_START = Pattern.compile(
             "(\\s+)((?:§.)*[A-Z][A-Za-z']*(?: (?:§.)*[A-Za-z][A-Za-z']*){0,3}:)");
     private static final Pattern LABEL_VALUE = Pattern.compile("^((?:§.)*[^:]+:)(\\s*)((?:§.|[^A-Za-z])*)$");
 
     /**
-     * Several fields on one line ("Soulflow Cost: 1 Mana Cost: 90"): translate each "Label: value"
-     * part on its own. Returns null unless every part could be translated.
+     * 同一行内包含多个字段（如 "Soulflow Cost: 1 Mana Cost: 90"）：逐段翻译每个 "Label: value"。
+     * 除非每一段都能成功翻译，否则返回 null。
      */
     private String splitFields(String formatted) {
         Matcher m = FIELD_START.matcher(formatted);
         List<Integer> cuts = new ArrayList<>();
         int last = 0;
         while (m.find()) {
-            // cut only after a complete "Label: value" (the part since the last cut already has its colon
-            // and some value), so "Soulflow Cost:" is never split into "Soulflow" + "Cost:"
+            // 仅在完整的 "Label: value" 之后切分（上一切分点之后已包含冒号和数值内容），
+            // 避免将 "Soulflow Cost:" 误拆为 "Soulflow" + "Cost:"
             String prev = CODE.matcher(formatted.substring(last, m.start(1))).replaceAll("");
             int colon = prev.indexOf(':');
             if (m.start(2) > 0 && colon >= 0 && prev.substring(colon + 1).trim().length() > 0) {
@@ -295,7 +293,7 @@ public final class ShardPhraseMatcher {
         return out.toString();
     }
 
-    /** One "Label: value" part: phrase book first, otherwise a known label followed by a plain value. */
+    /** 单个 "Label: value" 片段：优先匹配短语库，否则匹配已知标签并拼接纯数值。 */
     private String translateField(String seg) {
         String key = normalize(seg);
         String zh = exact.get(key);
@@ -329,15 +327,15 @@ public final class ShardPhraseMatcher {
                 boolean ok = true;
                 for (int i = 1; i <= m.groupCount(); i++) {
                     String v = m.group(i);
-                    // A placeholder holds a value (number, name, item), never half a sentence.
+                    // 占位符只能捕获值（数字、名称、物品），绝不能吞下半个句子。
                     if (v.length() > 40 || v.split(" ").length > 6 || v.contains(", ")
                             || v.matches(".*[.!?。！？]$")
-                            // a value never spans two sentences ("+75 ❤ Health. Protection V Grants +20 ❤ Defense")
+                            // 捕获值不能横跨两个句子（如 "+75 ❤ Health. Protection V Grants +20 ❤ Defense"）
                             || v.matches(".*[.!?。！？]\\s+\\S.*")
-                            // "Soulflow Cost: %s" must not swallow "1 Mana Cost: 90": a value never holds another "Label:"
+                            // "Soulflow Cost: %s" 不能吞下 "1 Mana Cost: 90"：值内绝不能再包含另一个 "Label:"
                             || LABEL_INSIDE.matcher(v).find()) { ok = false; break; }
                     String tv = valueTranslator.apply(v);
-                    // Zh templates without their own colours: keep the value's original colour.
+                    // 中文模板自身不带颜色时，保留原值所带的颜色。
                     if (t.zh.indexOf('§') < 0) {
                         String vc = codesBefore(formatted, v);
                         if (!vc.isEmpty() && !vc.equals(baseCodes)) {
@@ -352,7 +350,7 @@ public final class ShardPhraseMatcher {
         return null;
     }
 
-    /** Colour/format codes active right before the first occurrence of {@code value} in a formatted line. */
+    /** 获取格式化行中 {@code value} 首次出现位置之前生效的颜色/格式代码。 */
     static String codesBefore(String formatted, String value) {
         StringBuilder plain = new StringBuilder();
         List<String> codesAt = new ArrayList<>();
@@ -374,7 +372,7 @@ public final class ShardPhraseMatcher {
         return at >= 0 ? codesAt.get(at) : "";
     }
 
-    /** Fill %s (sequential) and %n$s (indexed) placeholders. */
+    /** 填充顺序占位符 %s 与按索引指定的占位符 %n$s。 */
     static String fill(String zh, List<String> values) {
         return fill(zh, values, false);
     }
@@ -405,7 +403,7 @@ public final class ShardPhraseMatcher {
         return sb.toString();
     }
 
-    /** Put back the server's private-use icon where the corpus used the generic symbol. */
+    /** 将语料中使用的通用符号还原为服务器原本的私用区图标。 */
     private static String restoreGlyphs(String original, String zh) {
         Map<Character, Character> back = new HashMap<>();
         for (int i = 0; i < original.length(); i++) {
@@ -421,16 +419,12 @@ public final class ShardPhraseMatcher {
         return sb.toString();
     }
 
-    /** Marker for a tooltip line that was merged into the line above it. */
+    /** 标记已被合并吸收到上一行中的提示框行。 */
     public static final String MERGED = PhraseMatcher.MERGED;
 
     /**
-     * Translate tooltip lines, also trying to merge up to {@code maxJoin} consecutive lines into one
-     * logical sentence (the corpus stores wrapped lore sentences as one record).
-     * Result[i] is the translated line, {@link #MERGED} for a line absorbed by the line above,
-     * or null when nothing matched.
+     * 仅做整条词条匹配（不走逐字段回退），用于合并折行后的长句查询。
      */
-    /** A whole-entry match only (no field-by-field fallback): used when joining wrapped lines. */
     private String translateStrict(String formatted) {
         String key = normalize(formatted);
         if (key.length() < 2) return null;
@@ -442,10 +436,10 @@ public final class ShardPhraseMatcher {
         return zh == null ? null : translate(formatted);
     }
 
-    /** A line that starts with its own "Label:" is a new field, never the continuation of the line above. */
+    /** 以自身 "Label:" 开头的行属于新字段，绝不是上一行的延续。 */
     private static final Pattern STARTS_FIELD = Pattern.compile("^[\\s  ]*(?:§[0-9a-fk-or])*[A-Z][A-Za-z' \\-]{0,30}(?:§[0-9a-fk-or])*:(?:\\s|$)");
 
-    /** Whether {@code next} continues the sentence of {@code prev} (same rules as the line joining). */
+    /** 判断 {@code next} 是否延续了 {@code prev} 的句子（与合并折行的规则一致）。 */
     public static boolean continuesLine(String prev, String next) {
         return !isBlank(prev) && !isBlank(next) && sameParagraph(prev, next) && !STARTS_FIELD.matcher(next).find()
                 && !PhraseMatcher.isBar(prev) && !PhraseMatcher.isBar(next) && !PhraseMatcher.STARTS_BULLET.matcher(next).find()
@@ -458,11 +452,11 @@ public final class ShardPhraseMatcher {
         int i = 0;
         while (i < n) {
             boolean done = false;
-            // the first line is the item name: never merge it with the description below it
+            // 第一行是物品名称：绝不将其与下方的描述行合并
             if (i > 0 && !isBlank(lines.get(i)) && !PhraseMatcher.isBar(lines.get(i))) {
                 int maxJ = Math.min(n - 1, i + Math.max(0, maxJoin - 1));
-                // stop at a blank line (paragraph boundary) or where the colour changes
-                // ("§fSnow Block" + "§8Common Commodity" are two different things); bars and list items stay apart
+                // 遇到空行（段落边界）或颜色变化时停止合并
+                // （例如 "§fSnow Block" + "§8Common Commodity" 是两段独立内容）；进度条与列表项也各自独立
                 for (int k = i + 1; k <= maxJ; k++) {
                     if (isBlank(lines.get(k)) || !sameParagraph(lines.get(k - 1), lines.get(k))
                             || STARTS_FIELD.matcher(lines.get(k)).find() || PhraseMatcher.isBar(lines.get(k))
@@ -492,12 +486,11 @@ public final class ShardPhraseMatcher {
 
     private static final Pattern COLOUR = Pattern.compile("(?i)§[0-9a-fr]");
 
-    /** Consecutive lore lines of one paragraph keep their base colour (or the next line has none). */
+    /** 同一段落的连续描述行保持相同的基础颜色（或下一行未显式指定颜色）。 */
     static boolean sameParagraph(String prev, String next) {
         String lead = leadColour(next);
         if (lead.isEmpty()) return true;
-        // a sentence that has not ended yet wraps onto the next line even when that line starts with a
-        // highlighted word ("…traps it for" + "§c5s §7and deals …")
+        // 尚未结束的句子即使下一行以高亮词开头，仍然延续到下一行（如 "…traps it for" + "§c5s §7and deals …"）
         String p = normalize(prev);
         if (!p.isEmpty() && !p.matches(".*[.!?。！？:：)\\]]$") && !p.matches(".*\\d$")) return true;
         if (lead.equalsIgnoreCase(leadColour(prev))) return true;
@@ -524,8 +517,8 @@ public final class ShardPhraseMatcher {
     }
 
     /**
-     * Soft-wrap a §-formatted line. Width units: CJK = 2, everything else = 1. Breaks after
-     * Chinese punctuation when possible and repeats the active colour codes on the next line.
+     * 对带 § 格式码的行进行软换行。宽度单位：CJK 字符 = 2，其余 = 1。尽量在中文标点后换行，
+     * 并在下一行重复当前生效的颜色代码。
      */
     public static List<String> wrap(String formatted, int maxUnits) {
         List<String> lines = new ArrayList<>();

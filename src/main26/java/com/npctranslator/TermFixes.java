@@ -17,11 +17,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Corrections on top of the bundled community data (defaults/npc_translator_fixes.json).
+ * 在内置社区语料基础上进行的术语修正（defaults/npc_translator_fixes.json）。
  * <ul>
- *   <li>{@code glossary}: entries that replace bundled glossary terms (e.g. gemstone names);</li>
- *   <li>{@code output}: English proper nouns left in an already translated line are replaced
- *       ("精细 Topaz 宝石" → "精细黄玉"). Only lines that contain Chinese are touched.</li>
+ *   <li>{@code glossary}：用于覆盖内置术语表的条目（如宝石名称）；</li>
+ *   <li>{@code output}：替换已翻译行中残留的英文专有名词
+ *       （如 "精细 Topaz 宝石" → "精细黄玉"）。仅处理包含中文的文本行。</li>
  * </ul>
  */
 public final class TermFixes {
@@ -35,10 +35,10 @@ public final class TermFixes {
     private static Map<String, String> output = Collections.emptyMap();
     private static Pattern withGem, word, qualitySpace;
     private static final Map<String, String> CACHE = new ConcurrentHashMap<>();
-    /** Wording decisions applied to every translated line. */
+    /** 应用于所有已翻译行的固定用词规范。 */
     private static final Map<String, String> ZH_REPLACE = new java.util.LinkedHashMap<>(Map.of());
     static {
-        ZH_REPLACE.put("地下墓穴", "地牢"); // User wording: Catacombs, including saved translations
+        ZH_REPLACE.put("地下墓穴", "地牢"); // 统一用词：Catacombs，包含已保存的旧译文
         ZH_REPLACE.put("水晶残核", "水晶洞窟"); // Crystal Hollows；“残核”是与 Crystal Nucleus 混淆的旧译
         ZH_REPLACE.put("残核", "洞窟");
     }
@@ -68,7 +68,7 @@ public final class TermFixes {
                 if (alt.length() > 0) alt.append('|');
                 alt.append(Pattern.quote(n));
             }
-            // a letter right before the name only counts when it is not a colour code (§a)
+            // 名称紧邻的前方字母仅在不是颜色代码（如 §a）时才视为同一单词的一部分
             String name = "(?<!(?<!§)[A-Za-z])(" + alt + ")(?![A-Za-z])";
             withGem = Pattern.compile(name + "\\s*(?:§[0-9a-fk-or])*\\s*宝石");
             word = Pattern.compile(name);
@@ -89,13 +89,13 @@ public final class TermFixes {
         }
     }
 
-    /** Glossary corrections, applied on top of the bundled glossary. */
+    /** 术语表修正项，覆盖内置术语表中的对应词条。 */
     public static Map<String, String> glossary() {
         load();
         return glossary;
     }
 
-    /** A translated line with leftover English proper nouns replaced; other text is returned as is. */
+    /** 替换已翻译行中残留的英文专有名词；不含中文的文本保持原样返回。 */
     public static String apply(String translated) {
         if (translated == null || translated.isEmpty()) return translated;
         load();

@@ -108,7 +108,7 @@ public class ModConfig {
     public GeminiModel geminiModel = GeminiModel.GEMINI_2_5_FLASH;
     public boolean useGameLanguage = true;
     public TranslationLanguage targetLanguage = TranslationLanguage.TURKISH;
-    /** Target language used when three trailing spaces translate the current chat input. */
+    /** 聊天输入框末尾加三个空格时触发翻译的目标语言。 */
     public TranslationLanguage chatInputTargetLanguage = TranslationLanguage.ENGLISH;
     public boolean autoTranslateChat = false;
     public boolean onlyTranslateNpcChat = true;
@@ -119,7 +119,7 @@ public class ModConfig {
     public boolean autoTranslatePage = false;
     /** 中文增强版：把打开过的菜单文字记录到 config/npc_translator_menu_text.tsv，用来补术语表 */
     public boolean collectMenuText = true;
-    /** Items you translated once are shown translated again automatically (e.g. after reopening a menu). */
+    /** 曾经翻译过的物品在后续再次打开（如重开菜单）时自动显示译文。 */
     public boolean rememberTranslatedItems = true;
 
     // ── 中文增强版新增 ─────────────────────────────────────────────
@@ -130,11 +130,11 @@ public class ModConfig {
           + "If you are not sure about the standard translation of such a proper noun, keep the original English name. "
           + "Keep stat names short (e.g. Strength, Crit Damage, Mana) in their common community translation.";
 
-    /** OpenAI-compatible endpoint, e.g. https://api.deepseek.com/v1 */
+    /** OpenAI 兼容接口地址，例如 https://api.deepseek.com/v1 */
     public String customBaseUrl = "";
     public String customApiKey = "";
     public String customModel = "";
-    /** < 0 means "do not send temperature" (needed for some reasoning models). */
+    /** 小于 0 表示不发送 temperature 参数（部分推理模型要求不传此参数）。 */
     public float customTemperature = 0.3f;
     public int customTimeoutSeconds = 60;
     public TranslationEngine.ConcurrencyMode concurrencyMode = TranslationEngine.ConcurrencyMode.FIXED;
@@ -144,38 +144,38 @@ public class ModConfig {
     public int timeoutBackoffMillis = 2000;
     public boolean enableCustomItem = true;
 
-    /** Extra context appended to the system prompt of every AI provider. */
+    /** 附加到所有 AI 服务商系统 Prompt 末尾的额外上下文。 */
     public String customPrompt = DEFAULT_CUSTOM_PROMPT;
-    /** Inject matching entries of config/npc_translator_glossary.json into the prompt. */
+    /** 将 config/npc_translator_glossary.json 中命中的术语注入 Prompt。 */
     public boolean useGlossary = true;
-    /** Replace numbers with {0},{1}.. before caching/translating. */
+    /** 缓存与翻译前将动态数字替换为 {0}、{1}... 占位符。 */
     public boolean normalizeNumbers = true;
-    /** Original mod deleted the dictionary on every disconnect; now opt-in. */
+    /** 原模组会在每次断线时清空词典；现改为可选开关。 */
     public boolean clearDictOnDisconnect = false;
-    /** Provider used by "auto translate items" (original was hardcoded to Google). */
+    /** “自动翻译物品”使用的服务商（原版硬编码为 Google）。 */
     public TranslationProvider autoItemProvider = TranslationProvider.CUSTOM;
 
-    /** Fixed translations from config/npc_translator_phrasebook.json (no API call). */
+    /** 启用来自 config/npc_translator_phrasebook.json 的固定句式翻译（不请求 API）。 */
     public boolean usePhrasebook = true;
-    /** Replace chat system messages / NPC lines that have a fixed translation. */
+    /** 替换存在固定译文的聊天系统消息与 NPC 对话。 */
     public boolean fixedChatTranslation = true;
-    /** Chat messages whose translation is already stored in the dictionary are shown translated automatically. */
+    /** 词典中已存有译文的聊天消息自动显示中文。 */
     public boolean autoShowStoredChat = true;
-    /** Translate the scoreboard sidebar. */
+    /** 翻译记分板侧边栏。 */
     public boolean translateSidebar = true;
-    /** Translate the item name shown above the hotbar when switching items. */
+    /** 翻译切换物品时快捷栏上方显示的物品名称。 */
     public boolean translateHeldItemName = true;
-    /** Translate floating text in the world: NPC names/subtitles, holograms, text displays. */
+    /** 翻译世界悬浮文本：NPC 名称/副标题、全息文字、TextDisplay。 */
     public boolean translateWorldText = true;
-    /** Translate lines other mods add to tooltips (prices etc.) and widget/button tooltips. */
+    /** 翻译其他模组添加到提示框的行（价格等）以及按钮/组件悬停提示。 */
     public boolean translateModTooltips = true;
-    /** Grey subtitle per enchantment ("中文名 English - function") under item tooltips. */
+    /** 物品提示框中每条附魔下方的灰色副标题（"中文名 English - 功能说明"）。 */
     public EnchantHintMode enchantHintMode = EnchantHintMode.SHIFT;
     /** 译文来源：仅校对表 / 校对表 + 社区语料 / 再加 AI */
     public TranslationSource translationSource = TranslationSource.TABLE_ONLY;
     /** 物品名下方显示英文原名与社区别称 */
     public EnchantHintMode nameSubtitleMode = EnchantHintMode.ALWAYS;
-    /** Let sidebar lines / item names without a known translation be sent to the AI (auto-translate provider). */
+    /** 允许将尚无已知译文的侧边栏行或物品名称发送给 AI 翻译。 */
     public boolean hudUseAI = true;
 
     /** 中文增强版：译文从哪里来 */
@@ -225,7 +225,7 @@ public class ModConfig {
     public float ttsSpeed = 1.0f;
     public float ttsPitch = 1.0f;
 
-    // Chat Bubbles (Sohbet Balonları)
+    // 聊天气泡
     public boolean enableChatBubbles = true;
     public int chatBubbleDuration = 6;
     public boolean chatBubbleNpcOnly = true;
