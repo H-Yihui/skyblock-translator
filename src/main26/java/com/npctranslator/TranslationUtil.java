@@ -9,6 +9,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.AbstractMap;
+import java.util.HashMap;
+import java.util.Locale;
 
 /**
  * 纯 Java 辅助工具（不依赖任何 Minecraft 类），支持独立单元测试。
@@ -236,14 +239,14 @@ public final class TranslationUtil {
 
         public GlossaryIndex(Map<String, String> glossary) {
             List<Map.Entry<String, String>> entries = new ArrayList<>();
-            Map<String, String> ex = new java.util.HashMap<>();
+            Map<String, String> ex = new HashMap<>();
             if (glossary != null) {
                 for (Map.Entry<String, String> e : glossary.entrySet()) {
                     String k = e.getKey();
                     if (k == null || e.getValue() == null || k.startsWith("_")) continue;
                     String t = k.trim();
                     if (t.length() < 2) continue;
-                    entries.add(new java.util.AbstractMap.SimpleEntry<>(t, e.getValue()));
+                    entries.add(new AbstractMap.SimpleEntry<>(t, e.getValue()));
                     ex.put(t, e.getValue());
                 }
             }
@@ -253,7 +256,7 @@ public final class TranslationUtil {
             values = new String[entries.size()];
             for (int i = 0; i < entries.size(); i++) {
                 keys[i] = entries.get(i).getKey();
-                lower[i] = keys[i].toLowerCase(java.util.Locale.ROOT);
+                lower[i] = keys[i].toLowerCase(Locale.ROOT);
                 values[i] = entries.get(i).getValue();
             }
             exact = ex;
@@ -267,7 +270,7 @@ public final class TranslationUtil {
         public Map<String, String> hits(String text, int max) {
             Map<String, String> hits = new LinkedHashMap<>();
             if (text == null || keys.length == 0) return hits;
-            String plain = stripColorCodes(text).toLowerCase(java.util.Locale.ROOT);
+            String plain = stripColorCodes(text).toLowerCase(Locale.ROOT);
             List<int[]> spans = new ArrayList<>();
             for (int i = 0; i < keys.length && hits.size() < max; i++) {
                 String k = lower[i];

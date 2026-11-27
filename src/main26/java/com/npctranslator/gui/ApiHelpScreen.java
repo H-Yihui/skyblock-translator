@@ -7,6 +7,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import com.npctranslator.config.ModConfig;
+import java.awt.Desktop;
+import java.net.URI;
+import java.util.Arrays;
 
 @Environment(EnvType.CLIENT)
 public class ApiHelpScreen extends Screen {
@@ -26,15 +30,15 @@ public class ApiHelpScreen extends Screen {
         int x = this.width / 2 - buttonWidth / 2;
         int padding = 26;
 
-        com.npctranslator.config.ModConfig.ApiPreset[] presets = java.util.Arrays.stream(com.npctranslator.config.ModConfig.ApiPreset.values())
-                .filter(p -> !p.keyPage.isEmpty()).toArray(com.npctranslator.config.ModConfig.ApiPreset[]::new);
+        ModConfig.ApiPreset[] presets = Arrays.stream(ModConfig.ApiPreset.values())
+                .filter(p -> !p.keyPage.isEmpty()).toArray(ModConfig.ApiPreset[]::new);
         int totalButtons = presets.length + 1;
         int totalHeight = totalButtons * buttonHeight + (totalButtons - 1) * (padding - buttonHeight);
         int startY = this.height / 2 - totalHeight / 2 + 20;
 
         // 中文增强版：国内能直连的服务商，点按钮打开它的 API Key 页面
         for (int i = 0; i < presets.length; i++) {
-            com.npctranslator.config.ModConfig.ApiPreset p = presets[i];
+            ModConfig.ApiPreset p = presets[i];
             this.addRenderableWidget(Button.builder(Component.literal(p.displayName), button -> {
                 openLink(p.keyPage);
             }).bounds(x, startY + padding * i, buttonWidth, buttonHeight).build());
@@ -72,7 +76,7 @@ public class ApiHelpScreen extends Screen {
             return;
         } catch (Throwable ignored) {}
         try {
-            java.awt.Desktop.getDesktop().browse(new java.net.URI(url));
+            Desktop.getDesktop().browse(new URI(url));
         } catch (Throwable ignored) {}
     }
 }

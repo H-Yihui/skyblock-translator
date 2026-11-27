@@ -10,6 +10,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import com.npctranslator.HudTranslator;
 
 @Environment(EnvType.CLIENT)
 public class HubScreen extends Screen {
@@ -37,7 +38,7 @@ public class HubScreen extends Screen {
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.option.clearDict"), button -> {
             int count = TranslationDictionary.size();
             TranslationDictionary.clear();
-            com.npctranslator.HudTranslator.clearCache();
+            HudTranslator.clearCache();
             NPCTranslatorClient.ITEM_CACHE.clear(); NPCTranslatorClient.ITEM_LINE_MAP.clear();
             if (this.minecraft != null && this.minecraft.player != null) {
                 this.minecraft.player.sendSystemMessage(Component.translatable("npctranslator.dict_cleared", count));

@@ -21,6 +21,23 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Matcher;
+import net.minecraft.client.Minecraft;
 
 /**
  * 将游戏内展示的所有英文文本（物品名称与描述、菜单标题、侧边栏、Tab 列表、屏幕标题、动作栏、
@@ -65,19 +82,19 @@ public final class TextCollector {
     private static final ConcurrentLinkedQueue<String> PENDING = new ConcurrentLinkedQueue<>();
     private static volatile boolean loaded = false;
     private static volatile long lastFlush = 0;
-    private static final java.util.concurrent.atomic.AtomicLong CAPTURE_GENERATION = new java.util.concurrent.atomic.AtomicLong();
-    private static final java.util.concurrent.ThreadPoolExecutor CAPTURES = new java.util.concurrent.ThreadPoolExecutor(
-            1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
-            new java.util.concurrent.ArrayBlockingQueue<>(8192), r -> {
+    private static final AtomicLong CAPTURE_GENERATION = new AtomicLong();
+    private static final ThreadPoolExecutor CAPTURES = new ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(8192), r -> {
                 Thread t = new Thread(r, "NPCTranslator-TextCapture"); t.setDaemon(true); return t;
             });
-    private static final java.util.concurrent.ScheduledExecutorService FLUSHER = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+    private static final ScheduledExecutorService FLUSHER = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "NPCTranslator-TextFlush"); t.setDaemon(true); return t;
     });
 
     static {
         // 即使玩家停止悬停新文本，也定时将最近几条采集结果刷盘持久化。
-        FLUSHER.scheduleWithFixedDelay(TextCollector::flush, 2, 2, java.util.concurrent.TimeUnit.SECONDS);
+        FLUSHER.scheduleWithFixedDelay(TextCollector::flush, 2, 2, TimeUnit.SECONDS);
     }
 
     /** 玩家聊天、私聊与频道消息不属于游戏内固定文本，不予采集。 */
@@ -92,7 +109,7 @@ public final class TextCollector {
      * 每个“菜单 + 提示框结构（数字折叠）”仅保留一个样本，上限 30,000 条。
      */
     public static final File SAMPLES = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_tooltips.jsonl");
-    private static final java.util.Set<String> SAMPLE_KEYS = new java.util.HashSet<>();
+    private static final Set<String> SAMPLE_KEYS = new HashSet<>();
     private static boolean samplesLoaded = false;
 
     /** Hypixel 为 Tab 列表占位条目生成的随机档案名（例如 "7s8ju6w488"）。 */
@@ -108,7 +125,7 @@ public final class TextCollector {
     public static void recordTooltip(String where, List<String> lines) {
         if (lines == null || lines.isEmpty() || !enabled()) return;
         for (String l : lines) if (hasChinese(l)) return;   // 已翻译过的文本跳过
-        final List<String> copy = new java.util.ArrayList<>(lines);
+        final List<String> copy = new ArrayList<>(lines);
         final String menu = where == null ? "" : where;
         try {
             CAPTURES.execute(() -> {
@@ -120,9 +137,9 @@ public final class TextCollector {
                                 String row;
                                 while ((row = r.readLine()) != null) {
                                     try {
-                                        com.google.gson.JsonObject o = com.google.gson.JsonParser.parseString(row).getAsJsonObject();
-                                        List<String> ls = new java.util.ArrayList<>();
-                                        for (com.google.gson.JsonElement e : o.getAsJsonArray("lines")) ls.add(e.getAsString());
+                                        JsonObject o = JsonParser.parseString(row).getAsJsonObject();
+                                        List<String> ls = new ArrayList<>();
+                                        for (JsonElement e : o.getAsJsonArray("lines")) ls.add(e.getAsString());
                                         SAMPLE_KEYS.add(sampleKey(o.get("menu").getAsString(), ls));
                                     } catch (Exception ignored) {
                                     }
@@ -131,9 +148,9 @@ public final class TextCollector {
                         }
                     }
                     if (SAMPLE_KEYS.size() >= 30000 || !SAMPLE_KEYS.add(sampleKey(menu, copy))) return;
-                    com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+                    JsonObject o = new JsonObject();
                     o.addProperty("menu", anonymize(menu));
-                    com.google.gson.JsonArray a = new com.google.gson.JsonArray();
+                    JsonArray a = new JsonArray();
                     for (String l : copy) a.add(anonymize(l));
                     o.add("lines", a);
                     try (Writer w = new OutputStreamWriter(new FileOutputStream(SAMPLES, true), StandardCharsets.UTF_8)) {
@@ -142,7 +159,7 @@ public final class TextCollector {
                 } catch (Throwable ignored) {
                 }
             });
-        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        } catch (RejectedExecutionException ignored) {
         }
     }
 
@@ -193,7 +210,7 @@ public final class TextCollector {
         long generation = CAPTURE_GENERATION.get();
         try {
             CAPTURES.execute(() -> recordCaptured(type, where, formatted, current, generation));
-        } catch (java.util.concurrent.RejectedExecutionException full) {
+        } catch (RejectedExecutionException full) {
             RAW.remove(rawKey); // 队列满时放弃本次并允许下次显示时重试；绝不阻塞或无限扩充队列。
         }
     }
@@ -318,7 +335,7 @@ public final class TextCollector {
         }
         if (changed) {
             try {
-                java.nio.file.Files.copy(FILE.toPath(), new File(FILE.getPath() + ".bak").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(FILE.toPath(), new File(FILE.getPath() + ".bak").toPath(), StandardCopyOption.REPLACE_EXISTING);
             } catch (Exception e) {
                 System.err.println("[NPCTranslator] text file backup: " + e.getMessage());
                 return;
@@ -363,7 +380,7 @@ public final class TextCollector {
     static String anonymize(String text) {
         if (!selfNameLooked) {
             try {
-                String name = net.minecraft.client.Minecraft.getInstance().getUser().getName();
+                String name = Minecraft.getInstance().getUser().getName();
                 if (name != null && name.length() >= 2) {
                     selfName = Pattern.compile("(?<![A-Za-z0-9_])" + Pattern.quote(name) + "(?![A-Za-z0-9_])", Pattern.CASE_INSENSITIVE);
                 }
@@ -383,7 +400,7 @@ public final class TextCollector {
     static String foldItems(String template) {
         if (template == null || template.indexOf("x ") < 0) return template;
         try {
-            java.util.regex.Matcher m = COUNT_X.matcher(template);
+            Matcher m = COUNT_X.matcher(template);
             StringBuilder sb = new StringBuilder();
             int last = 0;
             while (m.find()) {
@@ -393,7 +410,7 @@ public final class TextCollector {
                 String[] words = rest.split(" ", 8);
                 int n = Math.min(6, words.length);
                 for (int k = n; k >= 1; k--) {
-                    String cand = String.join(" ", java.util.Arrays.copyOf(words, k));
+                    String cand = String.join(" ", Arrays.copyOf(words, k));
                     String trimmed = cand.replaceAll("[!.,:]+$", "");
                     if (trimmed.isEmpty() || TableNames.exact(trimmed) == null) continue;
                     // 物品名必须位于短语末尾（例如 "… for"、"!" 或行尾），避免误把 "Fine" 等前缀词当作完整物品名

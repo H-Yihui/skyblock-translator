@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * 来自人工校对术语表（defaults/table_names.json）的名称数据：涵盖物品、宠物、生物、区域、
@@ -33,7 +35,7 @@ public final class TableNames {
 
     /** 来自 NEU 物品列表的受保护名称：看似“重铸 + 物品”但实际为完整物品名（如 "Refined Mithril"、"Giant Cleaver"）。 */
     private static final String NOT_REFORGED_RES = "/assets/hypixel-npc-and-items-translate/defaults/not_reforged.json";
-    private static java.util.Set<String> notReforged = java.util.Collections.emptySet();
+    private static Set<String> notReforged = Collections.emptySet();
     private static volatile boolean loaded = false;
     private static Map<String, String> names = Collections.emptyMap();
     private static Map<String, List<String>> aliases = Collections.emptyMap();
@@ -242,7 +244,7 @@ public final class TableNames {
             if (!k.isEmpty() && !v.isEmpty() && !n.containsKey(k)) bare.putIfAbsent(k, v);
         }
         n.putAll(bare);
-        java.util.Set<String> nr = new java.util.HashSet<>();
+        Set<String> nr = new HashSet<>();
         try (InputStream in = TableNames.class.getResourceAsStream(NOT_REFORGED_RES)) {
             if (in != null) for (JsonElement e : JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonArray()) nr.add(e.getAsString());
         } catch (Exception e) {

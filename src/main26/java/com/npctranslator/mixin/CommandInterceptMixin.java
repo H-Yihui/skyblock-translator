@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import net.minecraft.client.gui.screens.Screen;
 
 @Mixin(ClientPacketListener.class)
 public class CommandInterceptMixin {
@@ -34,7 +35,7 @@ public class CommandInterceptMixin {
     }
 
     @Inject(method = "sendUnattendedCommand", at = @At("HEAD"), cancellable = true)
-    private void interceptClickTranslateCommand(String command, net.minecraft.client.gui.screens.Screen screen, CallbackInfo ci) {
+    private void interceptClickTranslateCommand(String command, Screen screen, CallbackInfo ci) {
         String rc = command.startsWith("/") ? command.substring(1) : command;
         if (rc.startsWith("retranslate_npc ")) {
             NPCTranslatorClient.handleRetranslate(rc.substring("retranslate_npc ".length()).trim());

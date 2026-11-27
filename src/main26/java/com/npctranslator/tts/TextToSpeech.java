@@ -5,16 +5,29 @@ import com.npctranslator.config.ModConfig;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 /** 串行播放语音，避免对话重叠；独立于联网翻译任务队列。 */
 public final class TextToSpeech {
-    private static final java.util.concurrent.LinkedBlockingQueue<String> TTS_QUEUE =
-            new java.util.concurrent.LinkedBlockingQueue<>(50);
+    private static final LinkedBlockingQueue<String> TTS_QUEUE =
+            new LinkedBlockingQueue<>(50);
     private static volatile boolean TTS_RUNNER_STARTED = false;
 
     private static Object mciWFunc = null;
-    private static java.lang.reflect.Method mciInvokeInt = null;
-    private static java.lang.reflect.Constructor<?> mciWStringCons = null;
+    private static Method mciInvokeInt = null;
+    private static Constructor<?> mciWStringCons = null;
     private static Object mciAFunc = null;
     private static boolean mciInitialized = false;
 
@@ -64,10 +77,10 @@ public final class TextToSpeech {
 
     // 依次尝试多个 Google TTS 入口与语言代码，取到音频后交给平台播放器。
     private static void playGoogleTts(String text, String langCode, float speed, float pitch) {
-        java.io.File tempMp3 = null;
+        File tempMp3 = null;
         try {
             String paddedText = " , , " + text;
-            String encodedText = java.net.URLEncoder.encode(paddedText, "UTF-8");
+            String encodedText = URLEncoder.encode(paddedText, "UTF-8");
 
             List<String> langCandidates = new ArrayList<>();
             if (langCode != null && !langCode.trim().isEmpty()) {
@@ -90,16 +103,16 @@ public final class TextToSpeech {
 
                 for (String urlStr : endpoints) {
                     try {
-                        java.net.URL url = new java.net.URL(urlStr);
-                        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+                        URL url = new URL(urlStr);
+                        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                         conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
                         conn.setRequestProperty("Accept", "audio/mpeg, audio/*");
                         conn.setConnectTimeout(4000);
                         conn.setReadTimeout(4000);
                         conn.connect();
                         if (conn.getResponseCode() == 200) {
-                            try (java.io.InputStream in = conn.getInputStream();
-                                 java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
+                            try (InputStream in = conn.getInputStream();
+                                 ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
                                 byte[] buf = new byte[8192];
                                 int n;
                                 while ((n = in.read(buf)) != -1) baos.write(buf, 0, n);
@@ -116,15 +129,15 @@ public final class TextToSpeech {
 
             if (audioBytes == null || audioBytes.length == 0) return;
 
-            tempMp3 = java.io.File.createTempFile("npctts_", ".mp3");
+            tempMp3 = File.createTempFile("npctts_", ".mp3");
             tempMp3.deleteOnExit();
-            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tempMp3)) {
+            try (FileOutputStream fos = new FileOutputStream(tempMp3)) {
                 fos.write(audioBytes);
             }
 
             float effectiveRate = Math.max(0.2f, Math.min(3.0f, speed * pitch));
             String filePath = tempMp3.getAbsolutePath().replace("\\", "/");
-            String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
 
             if (os.contains("win")) {
                 playWindowsMci(filePath, effectiveRate);
@@ -178,7 +191,7 @@ public final class TextToSpeech {
         mciInitialized = true;
         try {
             Class<?> funcClass = Class.forName("com.sun.jna.Function");
-            java.lang.reflect.Method getFunc = funcClass.getMethod("getFunction", String.class, String.class);
+            Method getFunc = funcClass.getMethod("getFunction", String.class, String.class);
             mciInvokeInt = funcClass.getMethod("invokeInt", Object[].class);
 
             try {
@@ -195,27 +208,27 @@ public final class TextToSpeech {
         }
     }
 
-    private static void playMacAfplay(java.io.File file, float rate) {
+    private static void playMacAfplay(File file, float rate) {
         try {
             float clampedRate = Math.max(0.5f, Math.min(2.0f, rate));
-            ProcessBuilder pb = new ProcessBuilder("/usr/bin/afplay", "-r", String.format(java.util.Locale.ROOT, "%.2f", clampedRate), file.getAbsolutePath());
+            ProcessBuilder pb = new ProcessBuilder("/usr/bin/afplay", "-r", String.format(Locale.ROOT, "%.2f", clampedRate), file.getAbsolutePath());
             Process p = pb.start();
-            p.waitFor(90, java.util.concurrent.TimeUnit.SECONDS);
+            p.waitFor(90, TimeUnit.SECONDS);
             if (p.isAlive()) p.destroyForcibly();
         } catch (Exception e) {
             System.err.println("[NPCTranslator] afplay failed: " + e.getMessage());
         }
     }
 
-    private static void playLinuxAudio(java.io.File file) {
+    private static void playLinuxAudio(File file) {
         String[] players = new String[]{"ffplay -nodisp -autoexit -loglevel quiet", "mpv --no-video --really-quiet", "play -q"};
         for (String pcmd : players) {
             try {
                 String[] parts = pcmd.split(" ");
-                java.util.List<String> cmd = new java.util.ArrayList<>(java.util.Arrays.asList(parts));
+                List<String> cmd = new ArrayList<>(Arrays.asList(parts));
                 cmd.add(file.getAbsolutePath());
                 Process p = new ProcessBuilder(cmd).start();
-                p.waitFor(90, java.util.concurrent.TimeUnit.SECONDS);
+                p.waitFor(90, TimeUnit.SECONDS);
                 if (p.isAlive()) p.destroyForcibly();
                 if (p.exitValue() == 0) return;
             } catch (Exception ignored) {}

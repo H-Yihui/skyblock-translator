@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.io.InputStream;
 
 /**
  * config/npc_translator_glossary.json  —  { "English term": "固定译名", ... }
@@ -98,7 +99,7 @@ public final class Glossary {
     private static synchronized Map<String, String> builtIn() {
         if (builtIn != null) return builtIn;
         Map<String, String> m = new LinkedHashMap<>();
-        if (NPCTranslatorClient.corpusAllowed()) try (java.io.InputStream in = Glossary.class.getResourceAsStream("/assets/hypixel-npc-and-items-translate/defaults/npc_translator_glossary.json")) {
+        if (NPCTranslatorClient.corpusAllowed()) try (InputStream in = Glossary.class.getResourceAsStream("/assets/hypixel-npc-and-items-translate/defaults/npc_translator_glossary.json")) {
             if (in != null) {
                 Type type = new TypeToken<LinkedHashMap<String, String>>() {}.getType();
                 Map<String, String> raw = GSON.fromJson(new InputStreamReader(in, StandardCharsets.UTF_8), type);

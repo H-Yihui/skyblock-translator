@@ -13,6 +13,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.io.InputStream;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * config/npc_translator_phrasebook.json — 固定句式翻译表
@@ -26,26 +30,26 @@ public final class PhraseBook {
     private static volatile boolean loading = false;
     private static volatile long lastCheck = 0L;
 
-    private static final java.util.regex.Pattern VALUE_CORE =
-            java.util.regex.Pattern.compile("^([^A-Za-z]*?)([A-Za-z](?:[A-Za-z' -]*[A-Za-z])?)([^A-Za-z]*)$");
+    private static final Pattern VALUE_CORE =
+            Pattern.compile("^([^A-Za-z]*?)([A-Za-z](?:[A-Za-z' -]*[A-Za-z])?)([^A-Za-z]*)$");
 
-    private static final java.util.Map<String, String> SUFFIXES = java.util.Map.ofEntries(
-            java.util.Map.entry("Fortune", "时运"), java.util.Map.entry("Collection", "收集"), java.util.Map.entry("Skill", "技能"),
-            java.util.Map.entry("Recipe", "配方"), java.util.Map.entry("Recipes", "配方"), java.util.Map.entry("Crop", "作物"),
-            java.util.Map.entry("Minion", "小人"), java.util.Map.entry("Shard", "碎片"), java.util.Map.entry("Potion", "药水"),
-            java.util.Map.entry("Enchantment", "附魔"), java.util.Map.entry("Essence", "精粹"), java.util.Map.entry("Experience", "经验"),
-            java.util.Map.entry("Level", "等级"), java.util.Map.entry("Milestone", "里程碑"), java.util.Map.entry("Pet", "宠物"),
-            java.util.Map.entry("Barn Skin", "谷仓皮肤"), java.util.Map.entry("Skin", "皮肤"), java.util.Map.entry("Dye", "染料"),
-            java.util.Map.entry("Sack", "收纳袋"), java.util.Map.entry("Upgrade Stone", "升级石"), java.util.Map.entry("Mobs", "生物"),
-            java.util.Map.entry("Pests", "害虫"), java.util.Map.entry("Effects", "效果"), java.util.Map.entry("Trade", "交易"),
-            java.util.Map.entry("Pest", "害虫"), java.util.Map.entry("Widget", "组件"), java.util.Map.entry("Quest", "任务"));
-    private static final java.util.regex.Pattern SUFFIXED = java.util.regex.Pattern.compile(
+    private static final Map<String, String> SUFFIXES = Map.ofEntries(
+            Map.entry("Fortune", "时运"), Map.entry("Collection", "收集"), Map.entry("Skill", "技能"),
+            Map.entry("Recipe", "配方"), Map.entry("Recipes", "配方"), Map.entry("Crop", "作物"),
+            Map.entry("Minion", "小人"), Map.entry("Shard", "碎片"), Map.entry("Potion", "药水"),
+            Map.entry("Enchantment", "附魔"), Map.entry("Essence", "精粹"), Map.entry("Experience", "经验"),
+            Map.entry("Level", "等级"), Map.entry("Milestone", "里程碑"), Map.entry("Pet", "宠物"),
+            Map.entry("Barn Skin", "谷仓皮肤"), Map.entry("Skin", "皮肤"), Map.entry("Dye", "染料"),
+            Map.entry("Sack", "收纳袋"), Map.entry("Upgrade Stone", "升级石"), Map.entry("Mobs", "生物"),
+            Map.entry("Pests", "害虫"), Map.entry("Effects", "效果"), Map.entry("Trade", "交易"),
+            Map.entry("Pest", "害虫"), Map.entry("Widget", "组件"), Map.entry("Quest", "任务"));
+    private static final Pattern SUFFIXED = Pattern.compile(
             "^(.+?) (Fortune|Collection|Skill|Recipes?|Crop|Minion|Shard|Potion|Enchantment|Essence|Experience|Level|Milestone|Pet|Barn Skin|Skin|Dye|Sack|Upgrade Stone|Mobs|Pests?|Effects|Trade|Widget|Quest)$");
-    private static final java.util.Map<String, String> PREFIXES = java.util.Map.of("Enchanted", "附魔", "Tier", "阶级 ", "Requires", "需要");
-    private static final java.util.regex.Pattern PREFIXED = java.util.regex.Pattern.compile("^(Enchanted) (.+)$");
+    private static final Map<String, String> PREFIXES = Map.of("Enchanted", "附魔", "Tier", "阶级 ", "Requires", "需要");
+    private static final Pattern PREFIXED = Pattern.compile("^(Enchanted) (.+)$");
 
-    private static final java.util.regex.Pattern LEVELLED = java.util.regex.Pattern.compile("^\\[Lvl ?(\\d+)\\] (.+)$");
-    private static final java.util.regex.Pattern TIERED = java.util.regex.Pattern.compile("^(.*[A-Za-z].*?) ([IVXLCDM]+|\\d+)$");
+    private static final Pattern LEVELLED = Pattern.compile("^\\[Lvl ?(\\d+)\\] (.+)$");
+    private static final Pattern TIERED = Pattern.compile("^(.*[A-Za-z].*?) ([IVXLCDM]+|\\d+)$");
 
     private PhraseBook() {}
 
@@ -101,19 +105,19 @@ public final class PhraseBook {
             }
         }
         // 校对表（物品名等 + 物品描述）排在最前，其次是修正和社区语料
-        for (java.util.Map.Entry<String, String> n : TableNames.all().entrySet()) {
+        for (Map.Entry<String, String> n : TableNames.all().entrySet()) {
             entries.add(new String[]{n.getKey(), n.getValue()});
         }
-        try (java.io.InputStream in = PhraseBook.class.getResourceAsStream("/assets/hypixel-npc-and-items-translate/defaults/table_lines.json")) {
+        try (InputStream in = PhraseBook.class.getResourceAsStream("/assets/hypixel-npc-and-items-translate/defaults/table_lines.json")) {
             if (in != null) readEntries(new InputStreamReader(in, StandardCharsets.UTF_8), entries);
         } catch (Exception e) {
             System.err.println("[NPCTranslator] Failed to read table lines: " + e.getMessage());
         }
         if (NPCTranslatorClient.corpusAllowed()) {
-            for (java.util.Map.Entry<String, String> f : TermFixes.glossary().entrySet()) {
+            for (Map.Entry<String, String> f : TermFixes.glossary().entrySet()) {
                 entries.add(new String[]{f.getKey(), f.getValue()});
             }
-            try (java.io.InputStream in = PhraseBook.class.getResourceAsStream("/assets/hypixel-npc-and-items-translate/defaults/npc_translator_phrasebook.json")) {
+            try (InputStream in = PhraseBook.class.getResourceAsStream("/assets/hypixel-npc-and-items-translate/defaults/npc_translator_phrasebook.json")) {
                 if (in != null) readEntries(new InputStreamReader(in, StandardCharsets.UTF_8), entries);
             } catch (Exception e) {
                 System.err.println("[NPCTranslator] Failed to read built-in phrasebook: " + e.getMessage());
@@ -165,30 +169,30 @@ public final class PhraseBook {
         TranslationUtil.GlossaryIndex g = Glossary.index();
         String z = g.exact(v);
         if (z != null) return z;
-        java.util.regex.Matcher m = VALUE_CORE.matcher(v);
+        Matcher m = VALUE_CORE.matcher(v);
         if (m.matches()) {
             String core = g.exact(m.group(2));
             if (core != null) return m.group(1) + core + m.group(3);
         }
         // "Coal IX"、"Farming 25"：带阶级或等级的名称
-        java.util.regex.Matcher t = TIERED.matcher(v);
+        Matcher t = TIERED.matcher(v);
         if (t.matches()) {
             String head = translateValue(t.group(1));
             if (!head.equals(t.group(1))) return head + " " + t.group(2);
         }
         // "[Lvl 1] Skeleton"：带等级的宠物名称
-        java.util.regex.Matcher lvl = LEVELLED.matcher(v);
+        Matcher lvl = LEVELLED.matcher(v);
         if (lvl.matches()) {
             String rest = translateValue(lvl.group(2));
             if (!rest.equals(lvl.group(2))) return "[等级 " + lvl.group(1) + "] " + rest;
         }
         // "Wheat Fortune"、"Gold Ingot Collection"、"Mining Skill"、"Enchanted Clock Recipe"：名称加后缀词
-        java.util.regex.Matcher sfx = SUFFIXED.matcher(v);
+        Matcher sfx = SUFFIXED.matcher(v);
         if (sfx.matches()) {
             String head = translateValue(sfx.group(1));
             if (!head.equals(sfx.group(1)) && !head.matches(".*[A-Za-z]{3,}.*")) return head + SUFFIXES.get(sfx.group(2));
         }
-        java.util.regex.Matcher pfx = PREFIXED.matcher(v);
+        Matcher pfx = PREFIXED.matcher(v);
         if (pfx.matches()) {
             String rest = translateValue(pfx.group(2));
             if (!rest.equals(pfx.group(2)) && !rest.matches(".*[A-Za-z]{3,}.*")) return PREFIXES.get(pfx.group(1)) + rest;

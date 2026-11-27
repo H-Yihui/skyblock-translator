@@ -8,14 +8,20 @@ import net.minecraft.network.chat.Style;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.network.chat.TextColor;
 
 /** 转换组件与旧式 § 格式码。聊天和提示框使用不同的重置与解析规则。 */
 public final class ComponentFormatting {
     // § 格式码到 ChatFormatting 的映射；不用 byCode()，因为部分 MC 版本没有该方法
-    private static final java.util.Map<Character, ChatFormatting> CODE_TO_FORMAT = new java.util.HashMap<>();
+    private static final Map<Character, ChatFormatting> CODE_TO_FORMAT = new HashMap<>();
 
     // 原版 16 色的 RGB 到 § 码映射，供 textToFormattedString 还原颜色
-    private static final java.util.Map<Integer, Character> COLOR_TO_CODE = new java.util.HashMap<>();
+    private static final Map<Integer, Character> COLOR_TO_CODE = new HashMap<>();
 
     static {
         CODE_TO_FORMAT.put('0', ChatFormatting.BLACK);
@@ -47,7 +53,7 @@ public final class ComponentFormatting {
     }
 
     // 颜色类格式集合：出现新颜色码时需要清除此前的装饰
-    private static final java.util.Set<ChatFormatting> COLOR_FORMATS = new java.util.HashSet<>(java.util.Arrays.asList(
+    private static final Set<ChatFormatting> COLOR_FORMATS = new HashSet<>(Arrays.asList(
         ChatFormatting.BLACK, ChatFormatting.DARK_BLUE, ChatFormatting.DARK_GREEN, ChatFormatting.DARK_AQUA,
         ChatFormatting.DARK_RED, ChatFormatting.DARK_PURPLE, ChatFormatting.GOLD, ChatFormatting.GRAY,
         ChatFormatting.DARK_GRAY, ChatFormatting.BLUE, ChatFormatting.GREEN, ChatFormatting.AQUA,
@@ -62,8 +68,8 @@ public final class ComponentFormatting {
         text.visit((style, string) -> {
             // 颜色、装饰、正文与 §r 重置统一由共用方法写出
             appendFormatted(sb, style, string);
-            return java.util.Optional.empty();
-        }, net.minecraft.network.chat.Style.EMPTY);
+            return Optional.empty();
+        }, Style.EMPTY);
         return sb.toString();
     }
 
@@ -133,7 +139,7 @@ public final class ComponentFormatting {
     public static String toFormattedString(Component text) {
         StringBuilder sb = new StringBuilder();
         text.visit((style, string) -> {
-            net.minecraft.network.chat.TextColor color = style.getColor();
+            TextColor color = style.getColor();
             if (color != null) {
                 // 使用反查表将 RGB 还原为 §code
                 int rgb = color.getValue() & 0xFFFFFF;

@@ -111,3 +111,8 @@ python tools/export_skyblockzh.py <SkyBlockZH根目录> <已存在的输出目�
   5. 包级私有 / `protected` / `private` 辅助方法，按调用方的**自顶向下（top-down）调用顺序**排列（调用方在前，被调用的辅助方法紧随其后或按首次被调用顺序依次排列）
   6. 内部类 / 内部接口 / `enum` / `record`（置于类末尾或保持不破坏嵌套结构的固定分区）
 - 移动方法时必须连同其紧邻的 Javadoc、前置注释与注解一并整体移动，不得丢弃注释或修改方法体逻辑。
+
+## 导入规范
+
+- 除非同一文件内存在同名类歧义或命名冲突（例如同时使用两个不同包下的同名类），否则严禁在代码正文中直接书写冗余的全限定类名（FQN，如 `java.util.List`、`java.lang.reflect.Method`、`net.minecraft.client.KeyMapping.Category`），必须通过文件顶部的标准 `import` 导入后使用简名。
+- 同包下的类以及 `java.lang` 包下的类可直接使用简名，无需附加包名前缀。

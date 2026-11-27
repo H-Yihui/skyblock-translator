@@ -35,6 +35,37 @@ import java.net.http.HttpResponse;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import com.google.common.collect.MapMaker;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.npctranslator.chatbubble.ChatBubbleManager;
+import com.npctranslator.gui.HubScreen;
+import com.npctranslator.gui.WelcomeScreen;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.ItemLore;
 
 public class NPCTranslatorClient implements ClientModInitializer {
     private static ModConfig config;
@@ -61,11 +92,11 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     // 使用弱键 WeakHashMap 追踪 ItemStackMixin 已处理的提示框列表，不对其做修改
     // 使用弱引用身份键：其他模组在我们看到列表之后可能追加行，不能改变其键
-    public static final java.util.Map<List<Component>, Boolean> PROCESSED_TOOLTIPS = new com.google.common.collect.MapMaker()
+    public static final Map<List<Component>, Boolean> PROCESSED_TOOLTIPS = new MapMaker()
             .weakKeys().makeMap();
     private static final Map<String, Component> ORIGINAL_MESSAGES = new ConcurrentHashMap<>();
     private static final Set<String> REVERTED_ITEMS = Collections.newSetFromMap(new ConcurrentHashMap<>());
-    private static final java.util.concurrent.atomic.AtomicInteger messageCounter = new java.util.concurrent.atomic.AtomicInteger(
+    private static final AtomicInteger messageCounter = new AtomicInteger(
             0);
     private static final Map<String, String> MESSAGE_ID_TO_BASE64 = new ConcurrentHashMap<>();
     private static final Set<String> TOGGLED_THIS_TICK = Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -118,7 +149,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     // 整页翻译进度：画在菜单左上角，翻完前一直显示（关掉菜单再打开也还在）
     private static volatile int pageItems = 0;
-    private static final java.util.concurrent.atomic.AtomicInteger pageLinesDone = new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger pageLinesDone = new AtomicInteger();
     private static volatile int pageLinesTotal = 0;
     private static volatile String pageResult = null;
     private static volatile int pageResultColor = 0xFF55FF55;
@@ -138,7 +169,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     private static final Set<Component> MOD_TRANSLATED = Collections
             .synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
-    private static final java.util.regex.Pattern WORD = java.util.regex.Pattern.compile("[A-Za-z]{2,}");
+    private static final Pattern WORD = Pattern.compile("[A-Za-z]{2,}");
 
     private static final Set<String> EXTRA_PENDING = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static final Map<String, Long> EXTRA_LAST = new ConcurrentHashMap<>();
@@ -164,13 +195,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
         PhraseBook.loadAsync();
         HudTranslator.init();
         TextToSpeech.start();
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING
+        ClientLifecycleEvents.CLIENT_STOPPING
                 .register(client -> TRANSLATION_ENGINE.close());
     }
 
     /** 注册本模组按键，并在容器界面初始化后挂上整页翻译进度绘制。 */
     private static void registerKeyBindingsAndScreenHooks() {
-        net.minecraft.client.KeyMapping.Category customCategory = net.minecraft.client.KeyMapping.Category.MISC;
+        KeyMapping.Category customCategory = KeyMapping.Category.MISC;
         try {
             // 尝试所有可能的 ResourceLocation/Identifier 类名，兼容 Fabric 与 NeoForge/Mojmap 映射
             String[] classNames = { "net.minecraft.resources.Identifier", "net.minecraft.resources.ResourceLocation",
@@ -200,20 +231,20 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 if (idObj != null) {
                     // 尝试注册（Fabric API）
                     try {
-                        java.lang.reflect.Method regMethod = net.minecraft.client.KeyMapping.Category.class
+                        Method regMethod = KeyMapping.Category.class
                                 .getMethod("register", idClass);
-                        customCategory = (net.minecraft.client.KeyMapping.Category) regMethod.invoke(null, idObj);
+                        customCategory = (KeyMapping.Category) regMethod.invoke(null, idObj);
                     } catch (Exception e3) {
                         // 尝试 NeoForge 构造函数
                         try {
-                            java.lang.reflect.Constructor<?> constructor = net.minecraft.client.KeyMapping.Category.class
+                            Constructor<?> constructor = KeyMapping.Category.class
                                     .getConstructor(idClass);
-                            customCategory = (net.minecraft.client.KeyMapping.Category) constructor.newInstance(idObj);
+                            customCategory = (KeyMapping.Category) constructor.newInstance(idObj);
                         } catch (Exception e4) {
                             try {
-                                java.lang.reflect.Constructor<?> constructor = net.minecraft.client.KeyMapping.Category.class
+                                Constructor<?> constructor = KeyMapping.Category.class
                                         .getConstructor(String.class);
-                                customCategory = (net.minecraft.client.KeyMapping.Category) constructor
+                                customCategory = (KeyMapping.Category) constructor
                                         .newInstance("key.category.npctranslator.keys");
                             } catch (Exception ignored) {
                             }
@@ -225,7 +256,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             e.printStackTrace();
         }
 
-        final net.minecraft.client.KeyMapping.Category finalCategory = customCategory;
+        final KeyMapping.Category finalCategory = customCategory;
 
         // 中文增强版：Google / Gemini / Groq / Mistral / OpenRouter 在国内用不了，不再注册它们的按键（G / X /
         // C 还给游戏和其他模组）
@@ -241,9 +272,9 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 finalCategory);
         KeyMappingHelper.registerKeyMapping(keyRevertTranslation);
 
-        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
-            if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) {
-                net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterExtract(screen)
+        ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+            if (screen instanceof AbstractContainerScreen<?>) {
+                ScreenEvents.afterExtract(screen)
                         .register((s, g, mx, my, delta) -> {
                             try {
                                 drawPageProgress(g);
@@ -303,7 +334,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
             String msgId = String.valueOf(messageCounter.incrementAndGet());
             String encodedText = Base64.getEncoder()
-                    .encodeToString(rawText.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    .encodeToString(rawText.getBytes(StandardCharsets.UTF_8));
             ORIGINAL_MESSAGES.put(msgId, text.copy());
             rememberNpcLine(msgId, rawText);
 
@@ -323,7 +354,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             if (cachedTranslation == null && config.chatTranslationProvider != null) {
                 cachedTranslation = TranslationDictionary.get(rawText, config.chatTranslationProvider.name());
             }
-            com.npctranslator.chatbubble.ChatBubbleManager.onChatMessage(msgId, rawText, cachedTranslation);
+            ChatBubbleManager.onChatMessage(msgId, rawText, cachedTranslation);
 
             boolean shouldAutoTranslate = config.autoTranslateChat
                     && (!config.onlyTranslateNpcChat || rawText.contains("[NPC] "));
@@ -363,7 +394,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     /** 每帧读取按键状态，处理设置界面、整页翻译和单物品翻译。 */
     private static void registerTickHandler() {
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
             boolean pGoogle = isKeyCurrentlyDown(keyTranslateGoogle);
             googleJustPressed = pGoogle && !lastGoogleState;
             lastGoogleState = pGoogle;
@@ -408,8 +439,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
             lastMenuState = pMenu;
             if (menuJust) {
                 Screen cur = ClientAccess.getScreen(client);
-                if (cur instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>
-                        && !(cur.getFocused() instanceof net.minecraft.client.gui.components.EditBox)) {
+                if (cur instanceof AbstractContainerScreen<?>
+                        && !(cur.getFocused() instanceof EditBox)) {
                     // 先规范关闭容器菜单（通知服务端）再打开本模组设置界面
                     if (client.player != null)
                         client.player.closeContainer();
@@ -421,18 +452,18 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     /** 进服时检查更新并显示欢迎页；断线时取消引擎任务并清理物品缓存。 */
     private static void registerConnectionHandlers() {
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN
+        ClientPlayConnectionEvents.JOIN
                 .register((handler, sender, client) -> {
                     UpdateChecker.onJoin(client);
                     if (!config.hasSeenWelcomeScreen) {
                         client.execute(() -> {
-                            ClientAccess.setScreen(client, new com.npctranslator.gui.WelcomeScreen());
+                            ClientAccess.setScreen(client, new WelcomeScreen());
                         });
                     }
                 });
 
         // 断线（离开服务器）时清理状态并按需清空词典
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT
+        ClientPlayConnectionEvents.DISCONNECT
                 .register((handler, client) -> {
                     TRANSLATION_ENGINE.cancelAll();
                     // 中文增强版：默认不再删除词典，只有勾选了 clearDictOnDisconnect 才删
@@ -449,19 +480,19 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     /** 注册 /translate 的全部子命令，输出与清理行为保持原样。 */
     private static void registerCommands() {
-        net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT
+        ClientCommandRegistrationCallback.EVENT
                 .register((dispatcher, registryAccess) -> {
                     dispatcher.register(
-                            (com.mojang.brigadier.builder.LiteralArgumentBuilder) com.mojang.brigadier.builder.LiteralArgumentBuilder
+                            (LiteralArgumentBuilder) LiteralArgumentBuilder
                                     .literal("translate")
                                     .executes(context -> {
                                         openSettings();
                                         return 1;
                                     })
-                                    .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("find")
-                                            .then(com.mojang.brigadier.builder.RequiredArgumentBuilder
+                                    .then(LiteralArgumentBuilder.literal("find")
+                                            .then(RequiredArgumentBuilder
                                                     .argument("keyword",
-                                                            com.mojang.brigadier.arguments.StringArgumentType
+                                                            StringArgumentType
                                                                     .greedyString())
                                                     .executes(context -> {
                                                         String kw = ((String) context.getArgument("keyword",
@@ -500,10 +531,10 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                                     .withStyle(ChatFormatting.GRAY));
                                                         return 1;
                                                     })))
-                                    .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("forget")
-                                            .then(com.mojang.brigadier.builder.RequiredArgumentBuilder
+                                    .then(LiteralArgumentBuilder.literal("forget")
+                                            .then(RequiredArgumentBuilder
                                                     .argument("keyword",
-                                                            com.mojang.brigadier.arguments.StringArgumentType
+                                                            StringArgumentType
                                                                     .greedyString())
                                                     .executes(context -> {
                                                         String kw = ((String) context.getArgument("keyword",
@@ -522,7 +553,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                                 .withStyle(ChatFormatting.GREEN));
                                                         return 1;
                                                     })))
-                                    .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("menus")
+                                    .then(LiteralArgumentBuilder.literal("menus")
                                             .executes(context -> {
                                                 Minecraft mc = Minecraft.getInstance();
                                                 List<Map.Entry<String, Integer>> menus = TranslationDictionary.menus();
@@ -549,10 +580,10 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                                 .withStyle(ChatFormatting.DARK_GRAY));
                                                 return 1;
                                             }))
-                                    .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("forgetmenu")
-                                            .then(com.mojang.brigadier.builder.RequiredArgumentBuilder
+                                    .then(LiteralArgumentBuilder.literal("forgetmenu")
+                                            .then(RequiredArgumentBuilder
                                                     .argument("menu",
-                                                            com.mojang.brigadier.arguments.StringArgumentType
+                                                            StringArgumentType
                                                                     .greedyString())
                                                     .executes(context -> {
                                                         String kw = ((String) context.getArgument("menu", String.class))
@@ -572,7 +603,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                                 .withStyle(ChatFormatting.GREEN));
                                                         return 1;
                                                     })))
-                                    .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("collect")
+                                    .then(LiteralArgumentBuilder.literal("collect")
                                             .executes(context -> {
                                                 TextCollector.flush();
                                                 Minecraft mc = Minecraft.getInstance();
@@ -600,7 +631,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                         .withStyle(ChatFormatting.DARK_GRAY));
                                                 return 1;
                                             })
-                                            .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("reset")
+                                            .then(LiteralArgumentBuilder.literal("reset")
                                                     .executes(context -> {
                                                         TextCollector.reset();
                                                         Minecraft.getInstance().player.sendSystemMessage(
@@ -608,7 +639,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                                         .withStyle(ChatFormatting.GREEN));
                                                         return 1;
                                                     })))
-                                    .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("coverage")
+                                    .then(LiteralArgumentBuilder.literal("coverage")
                                             .executes(context -> {
                                                 Minecraft mc = Minecraft.getInstance();
                                                 Coverage.saveNow();
@@ -630,7 +661,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                                 .withStyle(ChatFormatting.DARK_GRAY));
                                                 return 1;
                                             })
-                                            .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("reset")
+                                            .then(LiteralArgumentBuilder.literal("reset")
                                                     .executes(context -> {
                                                         Coverage.reset();
                                                         Minecraft.getInstance().player
@@ -638,21 +669,21 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                                         .withStyle(ChatFormatting.GREEN));
                                                         return 1;
                                                     })))
-                                    .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("report")
+                                    .then(LiteralArgumentBuilder.literal("report")
                                             .executes(context -> {
                                                 report(Minecraft.getInstance(), null);
                                                 return 1;
                                             })
-                                            .then(com.mojang.brigadier.builder.RequiredArgumentBuilder
+                                            .then(RequiredArgumentBuilder
                                                     .argument("note",
-                                                            com.mojang.brigadier.arguments.StringArgumentType
+                                                            StringArgumentType
                                                                     .greedyString())
                                                     .executes(context -> {
                                                         report(Minecraft.getInstance(),
                                                                 context.getArgument("note", String.class));
                                                         return 1;
                                                     })))
-                                    .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("debug")
+                                    .then(LiteralArgumentBuilder.literal("debug")
                                             .executes(context -> {
                                                 HudTranslator.debug = !HudTranslator.debug;
                                                 Minecraft mc = Minecraft.getInstance();
@@ -661,7 +692,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                         : "[翻译调试] 已关闭").withStyle(ChatFormatting.AQUA));
                                                 return 1;
                                             }))
-                                    .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("DeleteDict")
+                                    .then(LiteralArgumentBuilder.literal("DeleteDict")
                                             .executes(context -> {
                                                 int count = TranslationDictionary.size();
                                                 TranslationDictionary.clear();
@@ -672,8 +703,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                         Component.translatable("npctranslator.dict_cleared", count));
                                                 return 1;
                                             }))
-                                    .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.literal("Delete")
-                                            .then(com.mojang.brigadier.builder.LiteralArgumentBuilder
+                                    .then(LiteralArgumentBuilder.literal("Delete")
+                                            .then(LiteralArgumentBuilder
                                                     .literal("dictionary")
                                                     .executes(context -> {
                                                         int count = TranslationDictionary.size();
@@ -692,7 +723,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         Minecraft client = Minecraft.getInstance();
         if (client != null) {
             client.execute(() -> {
-                Screen screen = new com.npctranslator.gui.HubScreen();
+                Screen screen = new HubScreen();
                 ClientAccess.setScreen(client, screen);
             });
         }
@@ -746,7 +777,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         String decodedMessage;
         try {
             decodedMessage = new String(Base64.getDecoder().decode(finalBase64),
-                    java.nio.charset.StandardCharsets.UTF_8);
+                    StandardCharsets.UTF_8);
         } catch (Exception e) {
             return;
         }
@@ -836,7 +867,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                         }
                         body.append(part);
                     }
-                    com.npctranslator.chatbubble.ChatBubbleManager.onTranslationComplete(msgId, joined.toString());
+                    ChatBubbleManager.onTranslationComplete(msgId, joined.toString());
                     MutableComponent prefix = Component
                             .translatable("npctranslator.translated", displayLanguageCode.toUpperCase())
                             .withStyle(style -> style.withColor(ChatFormatting.GREEN)
@@ -857,7 +888,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 } finally {
                     CHAT_CONTEXT.remove();
                 }
-                com.npctranslator.chatbubble.ChatBubbleManager.onTranslationComplete(msgId, translatedText);
+                ChatBubbleManager.onTranslationComplete(msgId, translatedText);
 
                 if (config.enableTts) {
                     boolean isNpcMsg = formattedInput.contains("[NPC] ") || formattedInput.contains("NPC");
@@ -1000,7 +1031,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 String base64 = MESSAGE_ID_TO_BASE64.get(msgId);
                 if (base64 != null) {
                     String originalText = new String(Base64.getDecoder().decode(base64),
-                            java.nio.charset.StandardCharsets.UTF_8);
+                            StandardCharsets.UTF_8);
                     originalMessage = Component.literal(originalText);
                 } else {
                     return;
@@ -1252,7 +1283,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     /** 绘制在容器界面左上角的整页翻译进度框。 */
-    private static void drawPageProgress(net.minecraft.client.gui.GuiGraphicsExtractor g) {
+    private static void drawPageProgress(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.font == null)
             return;
@@ -1423,7 +1454,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         boolean[] started = { false };
         msg.visit((style, string) -> {
             if (string.isEmpty())
-                return java.util.Optional.empty();
+                return Optional.empty();
             ClickEvent ce = style.getClickEvent();
             HoverEvent he = style.getHoverEvent();
             if (started[0] && (!Objects.equals(ce, click[0]) || !Objects.equals(he, hover[0]))) {
@@ -1434,7 +1465,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             click[0] = ce;
             hover[0] = he;
             ComponentFormatting.appendFormatted(cur, style, string);
-            return java.util.Optional.empty();
+            return Optional.empty();
         }, Style.EMPTY);
         if (started[0])
             out.add(new ChatSegment(cur.toString(), click[0], hover[0]));
@@ -1478,7 +1509,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         if (config != null && collectEnabled() && ++collectTick % 20 == 0) {
             try {
                 if (ClientAccess.getScreen(
-                        client) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> cs)
+                        client) instanceof AbstractContainerScreen<?> cs)
                     collectMenu(client, cs);
             } catch (Throwable t) {
                 HudTranslator.debugLog("menu collect: " + t);
@@ -1490,12 +1521,12 @@ public class NPCTranslatorClient implements ClientModInitializer {
         if (!pressed && !scan)
             return;
         if (!(ClientAccess.getScreen(
-                client) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen)
+                client) instanceof AbstractContainerScreen<?> screen)
                 || client.player == null || client.level == null) {
             lastPageSignature = 0;
             return;
         }
-        if (pressed && !(screen.getFocused() instanceof net.minecraft.client.gui.components.EditBox)) {
+        if (pressed && !(screen.getFocused() instanceof EditBox)) {
             if ((isShiftDown() || isCtrlDown()) && !pageRunning) {
                 // Shift/Ctrl + M：清除当前菜单已保存的译文并重新整页翻译
                 String menu = menuKey(screen);
@@ -1526,7 +1557,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         if (client == null)
             return keyMapping.isDown();
         try {
-            com.mojang.blaze3d.platform.InputConstants.Key key = com.mojang.blaze3d.platform.InputConstants
+            InputConstants.Key key = InputConstants
                     .getKey(keyMapping.saveString());
             if (key == null || key.equals(InputConstants.UNKNOWN))
                 return false;
@@ -1534,15 +1565,15 @@ public class NPCTranslatorClient implements ClientModInitializer {
             if (keyCode != InputConstants.UNKNOWN.getValue() && keyCode > 0) {
                 // 26.3+ SDL: isKeyDown(int)
                 try {
-                    java.lang.reflect.Method m = com.mojang.blaze3d.platform.InputConstants.class.getMethod("isKeyDown",
+                    Method m = InputConstants.class.getMethod("isKeyDown",
                             int.class);
                     return (boolean) m.invoke(null, keyCode);
                 } catch (NoSuchMethodException e) {
                     // 26.1 / 26.2 GLFW: isKeyDown(Window, int)
                     if (client.getWindow() != null) {
                         try {
-                            java.lang.reflect.Method m = com.mojang.blaze3d.platform.InputConstants.class
-                                    .getMethod("isKeyDown", com.mojang.blaze3d.platform.Window.class, int.class);
+                            Method m = InputConstants.class
+                                    .getMethod("isKeyDown", Window.class, int.class);
                             return (boolean) m.invoke(null, client.getWindow(), keyCode);
                         } catch (Exception ignored) {
                         }
@@ -1571,14 +1602,14 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     /** 将当前打开菜单内所有物品的名称与描述写入采集文件。 */
     private static void collectMenu(Minecraft client,
-            net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen) {
+            AbstractContainerScreen<?> screen) {
         String menu = menuKey(screen);
         if (menu == null || client.player == null || client.level == null)
             return;
         int signature = menu.hashCode();
-        List<net.minecraft.world.inventory.Slot> slots = new ArrayList<>();
-        for (net.minecraft.world.inventory.Slot slot : screen.getMenu().slots) {
-            if (!slot.hasItem() || slot.container instanceof net.minecraft.world.entity.player.Inventory)
+        List<Slot> slots = new ArrayList<>();
+        for (Slot slot : screen.getMenu().slots) {
+            if (!slot.hasItem() || slot.container instanceof Inventory)
                 continue;
             slots.add(slot);
             signature = signature * 31 + itemCacheKey(slot.getItem()).hashCode();
@@ -1587,14 +1618,14 @@ public class NPCTranslatorClient implements ClientModInitializer {
             return;
         lastCollectSignature = signature;
         TextCollector.record(TextCollector.MENU_TITLE, menu, screen.getTitle());
-        net.minecraft.world.item.Item.TooltipContext ctx = net.minecraft.world.item.Item.TooltipContext
+        Item.TooltipContext ctx = Item.TooltipContext
                 .of(client.level);
-        for (net.minecraft.world.inventory.Slot slot : slots) {
+        for (Slot slot : slots) {
             List<Component> tooltip;
             COLLECTING.set(Boolean.TRUE);
             try {
                 tooltip = slot.getItem().getTooltipLines(ctx, client.player,
-                        net.minecraft.world.item.TooltipFlag.NORMAL);
+                        TooltipFlag.NORMAL);
             } catch (Throwable t) {
                 continue;
             } finally {
@@ -1616,7 +1647,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     /** 收集当前打开菜单的所有物品，并以少量合并批次进行整页翻译。 */
     private static void translatePage(Minecraft client,
-            net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen, boolean manual) {
+            AbstractContainerScreen<?> screen, boolean manual) {
         final String menu = menuKey(screen);
         if (pageRunning) {
             if (manual)
@@ -1629,20 +1660,20 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 pageFinished("整页翻译：没有可用的翻译接口，请先在设置里填自定义 API", 0xFFFF5555, 5000);
             return;
         }
-        List<net.minecraft.world.inventory.Slot> slots = new ArrayList<>();
-        for (net.minecraft.world.inventory.Slot slot : screen.getMenu().slots) {
-            if (slot.hasItem() && !(slot.container instanceof net.minecraft.world.entity.player.Inventory))
+        List<Slot> slots = new ArrayList<>();
+        for (Slot slot : screen.getMenu().slots) {
+            if (slot.hasItem() && !(slot.container instanceof Inventory))
                 slots.add(slot);
         }
         if (slots.isEmpty()) {
             // 玩家自身的背包界面：改为翻译背包槽位中的物品
-            for (net.minecraft.world.inventory.Slot slot : screen.getMenu().slots)
+            for (Slot slot : screen.getMenu().slots)
                 if (slot.hasItem())
                     slots.add(slot);
         }
         Map<String, List<String>> items = new LinkedHashMap<>();
         int signature = 1;
-        for (net.minecraft.world.inventory.Slot slot : slots) {
+        for (Slot slot : slots) {
             ItemStack stack = slot.getItem();
             String key = itemCacheKey(stack);
             signature = signature * 31 + key.hashCode();
@@ -1661,12 +1692,12 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 pageFinished("整页翻译：这一页都翻译过了", 0xFF55FF55, 2500);
             return;
         }
-        net.minecraft.world.item.Item.TooltipContext ctx = net.minecraft.world.item.Item.TooltipContext
+        Item.TooltipContext ctx = Item.TooltipContext
                 .of(client.level);
-        net.minecraft.world.item.TooltipFlag flag = client.options.advancedItemTooltips
-                ? net.minecraft.world.item.TooltipFlag.ADVANCED
-                : net.minecraft.world.item.TooltipFlag.NORMAL;
-        for (net.minecraft.world.inventory.Slot slot : slots) {
+        TooltipFlag flag = client.options.advancedItemTooltips
+                ? TooltipFlag.ADVANCED
+                : TooltipFlag.NORMAL;
+        for (Slot slot : slots) {
             ItemStack stack = slot.getItem();
             String key = itemCacheKey(stack);
             if (!items.containsKey(key) || items.get(key) != null)
@@ -1691,7 +1722,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             if (any)
                 items.put(key, lines);
         }
-        items.values().removeIf(java.util.Objects::isNull);
+        items.values().removeIf(Objects::isNull);
         if (items.isEmpty())
             return;
 
@@ -1759,9 +1790,9 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     static String menuKey(Screen s) {
-        if (!(s instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>)
-                || s instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen
-                || s instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen)
+        if (!(s instanceof AbstractContainerScreen<?>)
+                || s instanceof InventoryScreen
+                || s instanceof CreativeModeInventoryScreen)
             return null;
         String t = TranslationUtil.stripColorCodes(s.getTitle().getString())
                 .replaceAll("\\d+", "#").replace(':', '：').replace('@', '＠').replaceAll("\\s+", " ").trim();
@@ -1779,8 +1810,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
         try {
             StringBuilder sb = new StringBuilder();
             sb.append(ComponentFormatting.toFormattedString(stack.getHoverName()));
-            net.minecraft.world.item.component.ItemLore lore = stack
-                    .get(net.minecraft.core.component.DataComponents.LORE);
+            ItemLore lore = stack
+                    .get(DataComponents.LORE);
             if (lore != null)
                 for (Component l : lore.lines()) {
                     sb.append('\n').append(OrderBookText.cacheLine(ComponentFormatting.toFormattedString(l)));
@@ -1910,7 +1941,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             task.cancel(true);
             Thread.currentThread().interrupt();
             throw e;
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             if (e.getCause() instanceof Exception cause)
                 throw cause;
             if (e.getCause() instanceof Error cause)
@@ -1955,7 +1986,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             if (cached != null)
                 return cached;
 
-            String encoded = java.net.URLEncoder.encode(content, "UTF-8");
+            String encoded = URLEncoder.encode(content, "UTF-8");
             String userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
 
             String[] urls = new String[] {
@@ -1973,7 +2004,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                             .uri(URI.create(url))
                             .header("User-Agent", userAgent)
                             .header("Accept", "*/*")
-                            .timeout(java.time.Duration.ofSeconds(4))
+                            .timeout(Duration.ofSeconds(4))
                             .GET()
                             .build();
 
@@ -2017,7 +2048,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(myMemoryUrl))
                         .header("User-Agent", userAgent)
-                        .timeout(java.time.Duration.ofSeconds(4))
+                        .timeout(Duration.ofSeconds(4))
                         .GET()
                         .build();
                 HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
@@ -2251,7 +2282,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             HttpRequest.Builder builder = HttpRequest.newBuilder()
                     .uri(URI.create(TranslationUtil.chatCompletionsUrl(config.customBaseUrl)))
                     .header("Content-Type", "application/json")
-                    .timeout(java.time.Duration.ofSeconds(Math.max(5, config.customTimeoutSeconds)))
+                    .timeout(Duration.ofSeconds(Math.max(5, config.customTimeoutSeconds)))
                     .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(jsonBody)));
             if (!isBlank(config.customApiKey)) {
                 builder.header("Authorization", "Bearer " + config.customApiKey.trim());
@@ -2461,8 +2492,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
         Set<String> own = new HashSet<>();
         try {
             own.add(stack.getHoverName().getString());
-            net.minecraft.world.item.component.ItemLore lore = stack
-                    .get(net.minecraft.core.component.DataComponents.LORE);
+            ItemLore lore = stack
+                    .get(DataComponents.LORE);
             if (lore != null)
                 for (Component l : lore.lines())
                     own.add(l.getString());
@@ -2810,12 +2841,12 @@ public class NPCTranslatorClient implements ClientModInitializer {
         for (int code : new int[] { 341, 345 }) { // GLFW 左 / 右 Ctrl 键
             try {
                 try {
-                    java.lang.reflect.Method m = InputConstants.class.getMethod("isKeyDown", int.class);
+                    Method m = InputConstants.class.getMethod("isKeyDown", int.class);
                     if ((boolean) m.invoke(null, code))
                         return true;
                 } catch (NoSuchMethodException e) {
-                    java.lang.reflect.Method m = InputConstants.class.getMethod("isKeyDown",
-                            com.mojang.blaze3d.platform.Window.class, int.class);
+                    Method m = InputConstants.class.getMethod("isKeyDown",
+                            Window.class, int.class);
                     if (client.getWindow() != null && (boolean) m.invoke(null, client.getWindow(), code))
                         return true;
                 }
@@ -3220,12 +3251,12 @@ public class NPCTranslatorClient implements ClientModInitializer {
         for (int code : new int[] { 340, 344 }) { // GLFW 左 / 右 Shift 键
             try {
                 try {
-                    java.lang.reflect.Method m = InputConstants.class.getMethod("isKeyDown", int.class);
+                    Method m = InputConstants.class.getMethod("isKeyDown", int.class);
                     if ((boolean) m.invoke(null, code))
                         return true;
                 } catch (NoSuchMethodException e) {
-                    java.lang.reflect.Method m = InputConstants.class.getMethod("isKeyDown",
-                            com.mojang.blaze3d.platform.Window.class, int.class);
+                    Method m = InputConstants.class.getMethod("isKeyDown",
+                            Window.class, int.class);
                     if (client.getWindow() != null && (boolean) m.invoke(null, client.getWindow(), code))
                         return true;
                 }

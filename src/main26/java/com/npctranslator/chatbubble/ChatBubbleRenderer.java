@@ -15,6 +15,8 @@ import org.joml.Vector3f;
 
 import java.util.Collection;
 import java.util.List;
+import java.lang.reflect.Method;
+import net.minecraft.world.entity.decoration.ArmorStand;
 
 public class ChatBubbleRenderer {
     public static void render(GuiGraphicsExtractor context, Font font) {
@@ -52,7 +54,7 @@ public class ChatBubbleRenderer {
                 Entity e = client.level.getEntity(baseBubble.entityId);
                 if (e != null) {
                     baseBubble.x = e.getX();
-                    baseBubble.y = (e instanceof net.minecraft.world.entity.decoration.ArmorStand)
+                    baseBubble.y = (e instanceof ArmorStand)
                             ? e.getY() + 0.35
                             : e.getY() + e.getEyeHeight() + 0.45;
                     baseBubble.z = e.getZ();
@@ -163,7 +165,7 @@ public class ChatBubbleRenderer {
         if (client.gameRenderer == null) return null;
         for (String mName : new String[]{"mainCamera", "getMainCamera"}) {
             try {
-                java.lang.reflect.Method m = client.gameRenderer.getClass().getMethod(mName);
+                Method m = client.gameRenderer.getClass().getMethod(mName);
                 return (Camera) m.invoke(client.gameRenderer);
             } catch (Exception ignored) {}
         }

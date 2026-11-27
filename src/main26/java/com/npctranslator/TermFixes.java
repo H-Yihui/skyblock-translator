@@ -36,7 +36,7 @@ public final class TermFixes {
     private static final Map<String, String> CACHE = new ConcurrentHashMap<>();
 
     /** 应用于所有已翻译行的固定用词规范。 */
-    private static final Map<String, String> ZH_REPLACE = new java.util.LinkedHashMap<>(Map.of());
+    private static final Map<String, String> ZH_REPLACE = new LinkedHashMap<>(Map.of());
 
     static {
         ZH_REPLACE.put("地下墓穴", "地牢"); // 统一用词：Catacombs，包含已保存的旧译文

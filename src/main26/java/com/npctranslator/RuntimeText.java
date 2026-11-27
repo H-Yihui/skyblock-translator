@@ -5,6 +5,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.*;
+import java.util.function.Function;
 
 /** 匹配已知的日历、活动格式和完整菜单片段，数字取自当前显示文本。未命中时返回 null。 */
 public final class RuntimeText {
@@ -267,7 +268,7 @@ public final class RuntimeText {
                 m -> Map.of("d", "天", "h", "小时", "m", "分钟", "s", "秒").get(m.group(1)));
     }
 
-    private static String replace(String raw, String re, java.util.function.Function<Matcher, String> f) {
+    private static String replace(String raw, String re, Function<Matcher, String> f) {
         var v = new View(raw);
         var m = Pattern.compile(re).matcher(v.text);
         var spans = new ArrayList<int[]>();

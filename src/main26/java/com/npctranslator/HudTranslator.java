@@ -20,6 +20,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import net.minecraft.network.chat.ComponentContents;
 
 /**
  * 记分板侧边栏与快捷栏上方切换物品时显示的物品名称。
@@ -49,8 +52,8 @@ public final class HudTranslator {
 
     // ── Skyblocker 的表格行（价格等）：内容放在 GridComponent$Contents 里，getString() 是空的 ──
     private static volatile Class<?> gridClass;
-    private static volatile java.lang.reflect.Method gridGroup, gridCells;
-    private static volatile java.lang.reflect.Constructor<?> gridCtor;
+    private static volatile Method gridGroup, gridCells;
+    private static volatile Constructor<?> gridCtor;
     private static volatile boolean gridBroken = false;
 
     private HudTranslator() {}
@@ -301,7 +304,7 @@ public final class HudTranslator {
                 out.add(t != null ? t : cell);
             }
             if (!any) return null;
-            MutableComponent m = MutableComponent.create((net.minecraft.network.chat.ComponentContents) gridCtor.newInstance(group, List.copyOf(out)));
+            MutableComponent m = MutableComponent.create((ComponentContents) gridCtor.newInstance(group, List.copyOf(out)));
             m.setStyle(line.getStyle());
             for (Component s : line.getSiblings()) m.append(s);
             return m;

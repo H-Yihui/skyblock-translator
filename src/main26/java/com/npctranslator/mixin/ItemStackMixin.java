@@ -12,6 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.List;
+import com.npctranslator.TranslationReport;
+import java.util.ArrayList;
 
 @Mixin(ItemStack.class)
 public class ItemStackMixin {
@@ -19,11 +21,11 @@ public class ItemStackMixin {
     @Inject(method = "getTooltipLines", at = @At("RETURN"), cancellable = true)
     private void onGetTooltip(Item.TooltipContext context, Player player, TooltipFlag type, CallbackInfoReturnable<List<Component>> cir) {
         if (!NPCTranslatorClient.COLLECTING.get()) {
-            com.npctranslator.TranslationReport.original(cir.getReturnValue());
+            TranslationReport.original(cir.getReturnValue());
             NPCTranslatorClient.collectTooltip(cir.getReturnValue());
         }
         if (NPCTranslatorClient.isItemTranslationEnabled() && !NPCTranslatorClient.COLLECTING.get()) {
-            List<Component> tooltip = new java.util.ArrayList<>(cir.getReturnValue());
+            List<Component> tooltip = new ArrayList<>(cir.getReturnValue());
             NPCTranslatorClient.handleItemTooltip((ItemStack) (Object) this, tooltip);
             NPCTranslatorClient.PROCESSED_TOOLTIPS.put(tooltip, true);
             cir.setReturnValue(tooltip);
