@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Book pages (quest log stories): collected and, where the term table has them, shown in Chinese. */
+/** 书页内容（任务日志故事）：采集原文，术语表有对应译文时显示中文。 */
 @Mixin(BookViewScreen.BookAccess.class)
 public abstract class BookAccessMixin {
     @Inject(method = "getPage", at = @At("RETURN"), cancellable = true, require = 0)

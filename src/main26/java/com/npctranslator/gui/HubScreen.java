@@ -27,13 +27,13 @@ public class HubScreen extends Screen {
         int startY = this.height / 2 - 30;
         int spacing = 28;
 
-        // Mod Ayarları Butonu
+        // 模组设置按钮
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.welcome.button.modmenu"), button -> {
             Screen screen = ModConfigScreen.create(this);
             ClientAccess.setScreen(this.minecraft, screen);
         }).bounds(this.width / 2 - buttonWidth / 2, startY, buttonWidth, buttonHeight).build());
 
-        // Sözlüğü Sil Butonu
+        // 清空词典按钮
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.option.clearDict"), button -> {
             int count = TranslationDictionary.size();
             TranslationDictionary.clear();
@@ -45,7 +45,7 @@ public class HubScreen extends Screen {
             ClientAccess.setScreen(this.minecraft, null);
         }).bounds(this.width / 2 - buttonWidth / 2, startY + spacing, buttonWidth, buttonHeight).build());
 
-        // Kapat Butonu
+        // 关闭按钮
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.welcome.button.close"), button -> {
             ClientAccess.setScreen(this.minecraft, null);
         }).bounds(this.width / 2 - buttonWidth / 2, startY + spacing * 2, buttonWidth, buttonHeight).build());

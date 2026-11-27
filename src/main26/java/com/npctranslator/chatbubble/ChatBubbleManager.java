@@ -19,7 +19,7 @@ public class ChatBubbleManager {
     private static final Pattern STRIP_COLOR_PATTERN = Pattern.compile("(?i)§[0-9a-fk-or]");
 
     public static Collection<List<ChatBubble>> getActiveBubbleStacks() {
-        // Clean up expired bubbles from each speaker's stack
+        // 清理每位发言者气泡栈中已过期的气泡
         BUBBLES_BY_SPEAKER.entrySet().removeIf(entry -> {
             List<ChatBubble> list = entry.getValue();
             list.removeIf(b -> b.getAlpha() <= 0f);
@@ -107,7 +107,7 @@ public class ChatBubbleManager {
             bz = eye.z + look.z * 2.5;
         }
 
-        // Dynamic duration: Give enough time to read based on text length (65ms/char)
+        // 动态持续时间：根据文本长度提供足够的阅读时间（65ms/字符）
         long baseDuration = config.chatBubbleDuration * 1000L;
         long dynamicDuration = 4000L + (long) (bubbleText.length() * 65L);
         long durationMs = Math.min(22000L, Math.max(baseDuration, dynamicDuration));
@@ -117,7 +117,7 @@ public class ChatBubbleManager {
         String speakerKey = speaker.toLowerCase();
         List<ChatBubble> speakerBubbles = BUBBLES_BY_SPEAKER.computeIfAbsent(speakerKey, k -> new CopyOnWriteArrayList<>());
 
-        // Limit maximum stacked bubbles per speaker to 3 so older ones gracefully fade
+        // 将每位发言者的最大堆叠气泡数限制为 3，使旧气泡平滑淡出
         while (speakerBubbles.size() >= 3) {
             ChatBubble oldest = speakerBubbles.get(0);
             oldest.fastFade();
@@ -142,7 +142,7 @@ public class ChatBubbleManager {
             } else {
                 bubble.text = clean.trim();
             }
-            // Ensure at least 4.5 seconds to read the newly translated message
+            // 确保至少有 4.5 秒时间阅读新翻译的消息
             bubble.extendDuration(4500L);
         }
     }

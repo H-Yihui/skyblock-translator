@@ -34,24 +34,24 @@ public class WelcomeScreen extends Screen {
         int startY = this.height / 2 + 10;
         int padding = 25;
 
-        // 1. "Mod Menüsü" Butonu
+        // 1. “模组菜单”按钮
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.welcome.button.modmenu"), button -> {
             ClientAccess.setScreen(this.minecraft, ModConfigScreen.create(this.parent));
         }).bounds(x, startY, buttonWidth, buttonHeight).build());
 
-        // 2. "Kapat" Butonu (Bir daha göstermeyi engellemez)
+        // 2. “关闭”按钮（不会阻止下次显示）
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.welcome.button.close"), button -> {
             ClientAccess.setScreen(this.minecraft, this.parent);
         }).bounds(x, startY + padding, buttonWidth, buttonHeight).build());
 
-        // 3. "Bir Daha Gösterme" Butonu
+        // 3. “不再显示”按钮
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.welcome.button.dont_show"), button -> {
             ModConfig.INSTANCE.hasSeenWelcomeScreen = true;
             ModConfig.save();
             ClientAccess.setScreen(this.minecraft, this.parent);
         }).bounds(x, startY + padding * 2, buttonWidth, buttonHeight).build());
 
-        // 4. "API Nasıl Alınır?" Butonu
+        // 4. “如何获取 API？”按钮
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.welcome.button.api_help"), button -> {
             ClientAccess.setScreen(this.minecraft, new ApiHelpScreen(this));
         }).bounds(x, startY + padding * 3, buttonWidth, buttonHeight).build());

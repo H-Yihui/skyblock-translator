@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Records boss bar names (shown on the client as LerpingBossEvent) for the text collector. */
+/** 采集 Boss 血条名称（客户端以 LerpingBossEvent 展示）供原文收集器使用。 */
 @Mixin(BossEvent.class)
 public abstract class BossEventMixin {
 

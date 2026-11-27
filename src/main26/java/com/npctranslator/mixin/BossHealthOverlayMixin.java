@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/** Shows the boss bar text translated (quest objectives, mining events). The server's text is not changed. */
+/** 将 Boss 血条文字（任务目标、采矿事件等）显示为译文；服务端数据不受影响。 */
 @Mixin(BossHealthOverlay.class)
 public abstract class BossHealthOverlayMixin {
     @Redirect(method = "extractRenderState",

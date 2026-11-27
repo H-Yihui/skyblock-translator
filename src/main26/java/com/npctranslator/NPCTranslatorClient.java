@@ -55,11 +55,11 @@ public class NPCTranslatorClient implements ClientModInitializer {
     private static final Map<String, String> TRANSLATION_MEMORY_CACHE = new ConcurrentHashMap<>();
     
     public static final Map<String, List<Component>> ITEM_CACHE = new ConcurrentHashMap<>();
-    /** cacheKey -> (original formatted lore line -> replacement lines; empty list = line merged away). */
+    /** cacheKey -> (原始格式化提示行 -> 替换行列表；空列表表示该行已合并删除)。 */
     public static final Map<String, Map<String, List<Component>>> ITEM_LINE_MAP = new ConcurrentHashMap<>();
     private static final Set<String> PENDING_ITEMS = Collections.newSetFromMap(new ConcurrentHashMap<>());
-    // WeakHashMap to track tooltips processed by ItemStackMixin without modifying them
-    // identity + weak keys: other mods add lines to the list after we saw it, which must not change its key
+    // 使用弱键 WeakHashMap 追踪 ItemStackMixin 已处理的提示框列表，不对其做修改
+    // 使用弱引用身份键：其他模组在我们看到列表之后可能追加行，不能改变其键
     public static final java.util.Map<List<Component>, Boolean> PROCESSED_TOOLTIPS = new com.google.common.collect.MapMaker().weakKeys().makeMap();
     private static final Map<String, Component> ORIGINAL_MESSAGES = new ConcurrentHashMap<>();
     private static final Set<String> REVERTED_ITEMS = Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -141,7 +141,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     private static void registerKeyBindingsAndScreenHooks() {
         net.minecraft.client.KeyMapping.Category customCategory = net.minecraft.client.KeyMapping.Category.MISC;
         try {
-            // Try all possible names for ResourceLocation/Identifier depending on mapping (Fabric vs NeoForge/Mojmap)
+            // 尝试所有可能的 ResourceLocation/Identifier 类名，兼容 Fabric 与 NeoForge/Mojmap 映射
             String[] classNames = { "net.minecraft.resources.Identifier", "net.minecraft.resources.ResourceLocation", "net.minecraft.util.Identifier" };
             Class<?> idClass = null;
             for (String name : classNames) {
@@ -152,7 +152,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             }
             
             if (idClass != null) {
-                // Try parse or fromNamespaceAndPath
+                // 尝试 parse 或 fromNamespaceAndPath
                 Object idObj = null;
                 try {
                     idObj = idClass.getMethod("parse", String.class).invoke(null, "npctranslator:keys");
@@ -163,12 +163,12 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 }
                 
                 if (idObj != null) {
-                    // Try to register (Fabric API)
+                    // 尝试注册（Fabric API）
                     try {
                         java.lang.reflect.Method regMethod = net.minecraft.client.KeyMapping.Category.class.getMethod("register", idClass);
                         customCategory = (net.minecraft.client.KeyMapping.Category) regMethod.invoke(null, idObj);
                     } catch (Exception e3) {
-                        // Try NeoForge constructor
+                        // 尝试 NeoForge 构造函数
                         try {
                             java.lang.reflect.Constructor<?> constructor = net.minecraft.client.KeyMapping.Category.class.getConstructor(idClass);
                             customCategory = (net.minecraft.client.KeyMapping.Category) constructor.newInstance(idObj);
@@ -590,7 +590,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         if (chatHud == null) return;
         ChatHudAccessor accessor = (ChatHudAccessor) chatHud;
         List<GuiMessage> messages = accessor.getMessages();
-        // First try exact marker match (for unique ID commands embedded in click events)
+        // 先尝试精确标记匹配（嵌入点击事件中的唯一 ID 命令）
         for (int i = 0; i < messages.size(); i++) {
             GuiMessage line = messages.get(i);
             String fullStyled = extractClickCommands(line.content());
@@ -603,7 +603,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 return;
             }
         }
-        // Fallback: text content match (for auto-translate)
+        // 回退：按文本内容匹配（用于自动翻译场景）
         String searchText = searchMarker.trim();
         for (int i = 0; i < messages.size(); i++) {
             GuiMessage line = messages.get(i);
@@ -619,7 +619,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         }
     }
 
-    /** marker followed by a non-digit, so "translate_npc 1" does not match "translate_npc 12". */
+    /** marker 后必须紧跟非数字字符，以免"translate_npc 1"误匹配"translate_npc 12"。 */
     private static boolean containsMarker(String hay, String marker) {
         int from = 0;
         while (true) {
@@ -649,7 +649,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
         String base64Message = MESSAGE_ID_TO_BASE64.get(msgId);
         if (base64Message == null) {
-            // Fallback: treat msgId as raw base64 (for backwards compat)
+            // 回退：将 msgId 视为原始 base64（向后兼容）
             base64Message = msgId;
         }
         final String finalBase64 = base64Message;
@@ -688,11 +688,11 @@ public class NPCTranslatorClient implements ClientModInitializer {
             String tempFormattedInput = decodedMessage;
             ClickEvent tempClickEvent = null;
             try {
-                // Convert original message to §-coded string to preserve colors
+                // 将原始消息转换为 §-格式字符串以保留颜色信息
                 Component originalMsg = ORIGINAL_MESSAGES.get(msgId);
                 if (originalMsg != null) {
                     tempFormattedInput = ComponentFormatting.textToFormattedString(originalMsg);
-                    // Extract click event
+                    // 提取点击事件
                     if (originalMsg.getStyle() != null && originalMsg.getStyle().getClickEvent() != null) {
                         tempClickEvent = originalMsg.getStyle().getClickEvent();
                     } else {
@@ -707,8 +707,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 final String formattedInput = tempFormattedInput;
                 final ClickEvent finalClickEvent = tempClickEvent;
 
-                // Messages with several clickable options ([Yes] [No], dialogue choices) are translated
-                // piece by piece so every option keeps its own click/hover action and position.
+                // 含多个可点击选项的消息（[是]/[否]、对话分支）逐段翻译，
+                // 确保每个选项保留自己的点击/悬停事件和位置。
                 List<ChatSegment> segments = originalMsg != null ? splitByEvents(originalMsg) : null;
                 if (segments != null && countClickEvents(segments) > 1) {
                     MutableComponent body = Component.empty();
@@ -755,7 +755,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                         .withClickEvent(new ClickEvent.RunCommand("/revert_npc " + msgId))
                         .withHoverEvent(new HoverEvent.ShowText(Component.translatable("npctranslator.hover_revert"))));
 
-                // Parse §-coded translated text back into colored Text
+                // 将 §-格式译文还原为带颜色的 Text 组件
                 MutableComponent translationContent = ComponentFormatting.formattedStringToText(translatedText);
                 if (finalClickEvent != null) {
                     translationContent.withStyle(s -> s.withClickEvent(finalClickEvent));
@@ -771,7 +771,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     // ── 中文增强版：用词典里已存的译文自动显示聊天消息 ─────────────────
-    /** Translation built only from stored data (phrase book / dictionary), or null if anything is missing. */
+    /** 仅从存储数据（短语库 / 词典）构建的译文，任何片段缺失时返回 null。 */
     private static Component storedChatTranslation(Component text, String msgId) {
         ModConfig.TranslationProvider provider = config.chatTranslationProvider;
         if (provider == null) return null;
@@ -830,7 +830,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 .withHoverEvent(new HoverEvent.ShowText(Component.translatable("npctranslator.retranslate.hover"))));
     }
 
-    /** Drop the stored translation of one chat message and translate it again. */
+    /** 删除某条聊天消息的缓存译文，并重新翻译。 */
     public static void handleRetranslate(String msgId) {
         try {
             Component originalMsg = ORIGINAL_MESSAGES.get(msgId);
@@ -891,7 +891,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         }
     }
 
-    /** Items re-translated with Ctrl: the phrase book is skipped so the AI result replaces it. */
+    /** 经 Ctrl 重新翻译的物品：跳过短语库，让 AI 结果覆盖短语库译文。 */
     private static final Set<String> FORCE_AI_ITEMS = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     private static void forgetTooltipLines(List<Component> tooltip, ModConfig.TranslationProvider provider) {
@@ -908,7 +908,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     private static boolean isCtrlDown() {
         Minecraft client = Minecraft.getInstance();
         if (client == null) return false;
-        for (int code : new int[]{341, 345}) { // GLFW left / right control
+        for (int code : new int[]{341, 345}) { // GLFW 左 / 右 Ctrl 键
             try {
                 try {
                     java.lang.reflect.Method m = InputConstants.class.getMethod("isKeyDown", int.class);
@@ -922,7 +922,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return false;
     }
 
-    /** Clears every in-memory translation cache (after dictionary entries were removed). */
+    /** 清除所有内存中的翻译缓存（在词典条目被删除之后调用）。 */
     private static void clearRuntimeCaches() {
         HudTranslator.clearCache();
         ITEM_CACHE.clear(); ITEM_LINE_MAP.clear();
@@ -950,7 +950,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         }
     }
 
-    /** Up to two lines before and after this one from the same NPC within 20 s, or null. */
+    /** 取同一 NPC 在 20 秒内本行前后各至多两条对话行作为上下文，无上下文时返回 null。 */
     private static String npcContext(String msgId) {
         List<NpcLine> lines;
         synchronized (RECENT_NPC_LINES) {
@@ -985,7 +985,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     // ── 中文增强版：带多个点击选项的聊天消息按片段翻译 ─────────────────
     private record ChatSegment(String formatted, ClickEvent click, HoverEvent hover) {}
 
-    /** Consecutive text pieces with the same click/hover action form one segment. */
+    /** 相同点击/悬停事件的连续片段合并为一段。 */
     private static List<ChatSegment> splitByEvents(Component msg) {
         List<ChatSegment> out = new ArrayList<>();
         StringBuilder cur = new StringBuilder();
@@ -1018,7 +1018,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return seen.size();
     }
 
-    /** Phrase book first, then the chat cache / AI. Keeps leading and trailing spaces. */
+    /** 优先查短语库，其次走聊天缓存或 AI；保留首尾空格。 */
     private static String translateSegment(String formatted, String langCode, String langName, ModConfig.TranslationProvider provider) {
         String plain = TranslationUtil.stripColorCodes(formatted);
         if (!WORD.matcher(plain).find()) return formatted;
@@ -1043,8 +1043,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     // ── 中文增强版：辅助方法 ─────────────────────────────────────────
     /**
-     * Reads choices[0].message.content from an OpenAI-style response. Some gateways (e.g. ClinePass)
-     * wrap the whole object in {"data": {...}}, so unwrap that first.
+     * 从 OpenAI 风格响应中读取 choices[0].message.content。
+     * 部分网关（如 ClinePass）会将整个对象包裹在 {"data": {...}} 中，须先解包。
      */
     static String extractChatContent(String rawBody) throws Exception {
         JsonObject root;
@@ -1070,7 +1070,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return contentEl.getAsString();
     }
 
-    /** error.message / message / error from an error body, or null. */
+    /** 从错误响应体中提取 error.message / message / error 字段，无则返回 null。 */
     static String apiErrorMessage(String rawBody) {
         try {
             JsonObject o = GSON.fromJson(rawBody, JsonObject.class);
@@ -1095,7 +1095,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     private static volatile long lastErrorNotice = 0;
 
-    /** Red chat line when a translation fails, at most once every 10 s. */
+    /** 翻译失败时在聊天栏显示红色错误提示，10 秒内最多提示一次。 */
     public static void notifyTranslationError(Throwable e) {
         long now = System.currentTimeMillis();
         if (now - lastErrorNotice < 10_000L) return;
@@ -1113,7 +1113,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return s == null || s.trim().isEmpty();
     }
 
-    /** Whether a provider has what it needs (API key / endpoint) to be called. */
+    /** 检查某个服务商是否具备可调用的条件（已填写 API Key 或端点）。 */
     public static boolean isProviderUsable(ModConfig.TranslationProvider p) {
         ModConfig c = ModConfig.INSTANCE;
         if (p == null || c == null) return false;
@@ -1128,7 +1128,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         }
     }
 
-    /** Same target-language wording the item translator uses. */
+    /** 与物品翻译器所用措辞相同的目标语言描述字符串。 */
     public static String targetLanguageName(String langCode) {
         ModConfig c = ModConfig.INSTANCE;
         return c.useGameLanguage ? ("the language for locale code: " + langCode) : c.targetLanguage.englishName;
@@ -1159,9 +1159,9 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     /**
-     * Fixed (phrase-book) translation of a whole chat message, or null.
-     * "[NPC] Name: text" keeps the speaker and translates the text after ": ".
-     * Messages with more than one click action (e.g. [YES] [NO]) are left alone.
+     * 短语库优先的完整聊天消息固定翻译，失败时返回 null。
+     * "[NPC] 名字: 内容" 格式保留发言者，翻译 ": " 后的文本。
+     * 含多个点击事件（如 [是] [否]）的消息直接跳过。
      */
     private static Component translateChatFixed(Component text) {
         if (!PhraseBook.isReady()) return null;
@@ -1179,7 +1179,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 String tb = ContextText.npcDialogue(speaker, formatted.substring(idx + 2));
                 if (tb == null) tb = PhraseBook.translate(formatted.substring(idx + 2));
                 if (tb != null) {
-                    // the speaker gets its Chinese name too ("[NPC] Kelly: " -> "[NPC] 凯莉: ")
+                    // 发言者名称一并转为中文（如"[NPC] Kelly: " -> "[NPC] 凯莉: "）
                     String prefix = formatted.substring(0, idx + 2);
                     String zhName = TableNames.npcName(speaker);
                     if (zhName != null && !zhName.isEmpty() && prefix.contains(speaker)) prefix = prefix.replace(speaker, zhName);
@@ -1236,7 +1236,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return prompt;
     }
 
-    /** Chat translation with number-normalised dictionary cache. */
+    /** 带数字归一化缓存的聊天翻译。 */
     private static String translateChatCached(String formattedInput, String langCode, String langName, ModConfig.TranslationProvider provider) throws Exception {
         String dictProvider = provider.name() + "_CHAT";
         TranslationUtil.Template t = config.normalizeNumbers ? TranslationUtil.normalize(formattedInput) : TranslationUtil.Template.raw(formattedInput);
@@ -1252,14 +1252,14 @@ public class NPCTranslatorClient implements ClientModInitializer {
             }
             return TranslationUtil.restore(tr, t.numbers);
         }
-        // The model mangled the {n} placeholders: translate the raw text instead (not cached).
+        // 模型破坏了 {n} 占位符：改用原始文本翻译（不缓存）。
         if (t.hasNumbers()) {
             return getTranslatedText(formattedInput, langCode, langName, false, provider);
         }
         return tr;
     }
 
-    /** Queue a text batch; only the engine's consumers perform translation I/O. */
+    /** 提交批量翻译文本；仅由引擎的消费者执行实际的 I/O 请求。 */
     public static CompletableFuture<Map<Integer, String>> translateBatchAsync(List<String> lines, String langCode,
             String targetLang, ModConfig.TranslationProvider provider) {
         if (lines.isEmpty()) return CompletableFuture.completedFuture(new HashMap<>());
@@ -1376,7 +1376,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 } catch (Exception ignored) {}
             }
 
-            // Fallback 4: MyMemory free translation API
+            // 备选方案 4：MyMemory 免费翻译 API
             try {
                 String myMemoryUrl = "https://api.mymemory.translated.net/get?q=" + encoded + "&langpair=auto|" + langCode;
                 HttpRequest request = HttpRequest.newBuilder()
@@ -1431,7 +1431,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     JsonObject responseJson = GSON.fromJson(response.body(), JsonObject.class);
                     return responseJson.getAsJsonArray("choices").get(0).getAsJsonObject().getAsJsonObject("message").get("content").getAsString();
                 } else if (response.statusCode() == 429 && i < attempts - 1) {
-                    continue; // Limit aşıldı, sıradaki modele geç
+                    continue; // 已达到限额，切换到下一个模型
                 }
                 
                 if (i == attempts - 1) {
@@ -1490,7 +1490,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     JsonObject responseJson = GSON.fromJson(response.body(), JsonObject.class);
                     return responseJson.getAsJsonArray("candidates").get(0).getAsJsonObject().getAsJsonObject("content").getAsJsonArray("parts").get(0).getAsJsonObject().get("text").getAsString();
                 } else if (response.statusCode() == 429 && i < attempts - 1) {
-                    continue; // Limit aşıldı, sıradaki modele geç
+                    continue; // 已达到限额，切换到下一个模型
                 }
 
                 if (i == attempts - 1) {
@@ -1529,7 +1529,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     JsonObject responseJson = GSON.fromJson(response.body(), JsonObject.class);
                     return responseJson.getAsJsonArray("choices").get(0).getAsJsonObject().getAsJsonObject("message").get("content").getAsString();
                 } else if (response.statusCode() == 429 && i < attempts - 1) {
-                    continue; // Limit aşıldı, sıradaki modele geç
+                    continue; // 已达到限额，切换到下一个模型
                 }
                 
                 if (i == attempts - 1) {
@@ -1576,7 +1576,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     JsonObject responseJson = GSON.fromJson(response.body(), JsonObject.class);
                     return responseJson.getAsJsonArray("choices").get(0).getAsJsonObject().getAsJsonObject("message").get("content").getAsString();
                 } else if (response.statusCode() == 429 && i < attempts - 1) {
-                    continue; // Limit aşıldı, sıradaki modele geç
+                    continue; // 已达到限额，切换到下一个模型
                 }
                 
                 if (i == attempts - 1) {

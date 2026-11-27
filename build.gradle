@@ -31,6 +31,23 @@ repositories {
 }
 
 loom {
+	// 按需开启增强热替换（搭配 JBR 25 与 VS Code 调试使用，不影响默认构建与运行）
+	if (project.findProperty('hotswap')?.toString()?.toBoolean()) {
+		runs {
+			client {
+				// 启用 JBR 增强类重定义；若当前为普通 JDK 则自动忽略该参数以免启动失败
+				vmArg '-XX:+IgnoreUnrecognizedVMOptions'
+				vmArg '-XX:+AllowEnhancedClassRedefinition'
+				// 查找并挂载 Sponge Mixin 代理，以支持在调试期间热重载 Mixin 类
+				afterEvaluate {
+					def mixinJar = configurations.runtimeClasspath.files.find { it.name.contains('sponge-mixin') }
+					if (mixinJar != null) {
+						vmArg "-javaagent:${mixinJar.absolutePath}"
+					}
+				}
+			}
+		}
+	}
 }
 
 sourceSets {

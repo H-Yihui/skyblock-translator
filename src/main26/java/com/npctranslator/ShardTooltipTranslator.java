@@ -8,7 +8,7 @@ import java.nio.file.*;
 import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.loader.api.FabricLoader;
 
-/** Table-driven shard paragraphs, scoped to the exact known shard title. */
+/** 基于校对表的碎片（Shard）段落翻译，仅作用于已知的精确碎片标题。 */
 public final class ShardTooltipTranslator {
     private static final Set<String> NAMES = new HashSet<>();
     private static final ShardPhraseMatcher MATCHER;
@@ -43,7 +43,7 @@ public final class ShardTooltipTranslator {
     static String cacheText(String name, String visibleText) {
         return isShardName(name) ? visibleText : TranslationUtil.normalize(visibleText).text;
     }
-    /** Preserve numerical shard levels in the existing item cache; other items keep their current key. */
+    /** 在现有物品缓存中保留碎片的数字等级；其他物品保持原有缓存键。 */
     public static TranslationUtil.Template cacheTemplate(String visibleText) {
         int end = visibleText.indexOf('\n');
         String name = end < 0 ? visibleText : visibleText.substring(0, end);
@@ -51,11 +51,9 @@ public final class ShardTooltipTranslator {
     }
     public static String[] translateLines(List<String> lines) {
         if (!isShard(lines)) return new String[lines.size()];
-        // Long shard effects are one paragraph. Blank lines and field labels still
-        // delimit them; this limit never applies to ordinary item translation.
+        // 较长的碎片效果属于同一段落，仍以空行和字段标签作为分隔；此行数上限不适用于普通物品翻译。
         String[] out = MATCHER.translateLines(lines, 24);
-        // Uncatalogued flavour is game text, not player chat. Collect whole
-        // paragraphs once, with the known shard title, without requiring F8.
+        // 未收录的风味文本属于游戏文本而非玩家聊天，连同已知碎片标题按整段收集一次，无需手动按 F8。
         for (int i = 1; i < lines.size(); i++) {
             if (!lines.get(i).contains("§o")) continue;
             int end = i + 1;

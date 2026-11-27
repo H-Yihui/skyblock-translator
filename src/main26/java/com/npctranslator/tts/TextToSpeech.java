@@ -21,7 +21,7 @@ public final class TextToSpeech {
         Thread t = new Thread(() -> {
             while (true) {
                 try {
-                    String text = TTS_QUEUE.take(); // blocks until a message arrives
+                    String text = TTS_QUEUE.take(); // 阻塞等待消息到来
                     playNow(text);
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
@@ -47,7 +47,7 @@ public final class TextToSpeech {
         clean = clean.replaceAll("^\\[.*?\\]", "").trim();
         if (clean.isEmpty()) return;
 
-        TTS_QUEUE.offer(clean); // if queue full (50 items), silently drop
+        TTS_QUEUE.offer(clean); // 队列已满（50 条）时静默丢弃
     }
 
     // 消费线程内串行播放，阻塞到当前片段读完，避免语音重叠。

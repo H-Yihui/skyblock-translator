@@ -6,12 +6,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Pattern;
 
-/** A proper rabbit name is resolved only inside a verified faction-rabbit or Hoppity-rabbit tooltip. */
+/** 仅在已确认的阵营兔子或 Hoppity 兔子提示框中解析专有兔子名称。 */
 public final class FactionRabbitNames {
     private static final Map<String,String> NAMES = new HashMap<>();
     private static final Map<String,String> HOPPITY = new HashMap<>();
     private static final Pattern FACTION = Pattern.compile("\\b(?:City|Mountain|Country|Beach|Forest|Water) Faction Rabbit\\b");
-    /** The rarity line of a Hoppity rabbit ("COMMON RABBIT", "DIVINE RABBIT"). */
+    /** Hoppity 兔子的稀有度行（"COMMON RABBIT"、"DIVINE RABBIT"）。 */
     private static final Pattern HOPPITY_RABBIT = Pattern.compile("\\b(?:COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL) RABBIT\\b");
     static {
         try (InputStream in=FactionRabbitNames.class.getResourceAsStream("/assets/hypixel-npc-and-items-translate/defaults/faction_rabbit_names.json")) {

@@ -33,7 +33,7 @@ public final class UpdateChecker {
 
     private UpdateChecker() {}
 
-    /** Version of the running jar without the "+mc26.x" build suffix, e.g. "1.5.1-zh.2". */
+    /** 返回当前运行 jar 的版本号（去除 "+mc26.x" 构建后缀），例如 "1.5.1-zh.2"。 */
     public static String currentVersion() {
         return FabricLoader.getInstance().getModContainer(MOD_ID)
                 .map(c -> c.getMetadata().getVersion().getFriendlyString())
@@ -61,7 +61,7 @@ public final class UpdateChecker {
                 String latest = o.get("tag_name").getAsString().replaceFirst("^v", "");
                 String url = o.get("html_url").getAsString();
                 if (compare(latest, current) <= 0) return;
-                Thread.sleep(4000); // let the server's join messages scroll by first
+                Thread.sleep(4000); // 先等待服务器进服消息滚屏完毕
                 client.execute(() -> {
                     if (client.player == null) return;
                     MutableComponent link = Component.literal("[打开下载页]").withStyle(s -> s
@@ -72,14 +72,14 @@ public final class UpdateChecker {
                             + "（你现在是 " + current + "） ").withStyle(ChatFormatting.GOLD).append(link));
                 });
             } catch (Throwable ignored) {
-                // offline / GitHub unreachable: say nothing
+                // 离线或无法访问 GitHub：静默忽略
             }
         });
     }
 
     private static final Pattern NUM = Pattern.compile("\\d+");
 
-    /** Compares "1.5.1-zh.2" style versions number by number; a "-beta"/"-pre"/"-rc" tag is older than the plain one. */
+    /** 逐段比较 "1.5.1-zh.2" 风格的版本号；带有 "-beta"/"-pre"/"-rc" 后缀的版本视为旧于正式版。 */
     static int compare(String a, String b) {
         List<Integer> x = nums(a), y = nums(b);
         for (int i = 0; i < Math.max(x.size(), y.size()); i++) {

@@ -40,7 +40,7 @@ public final class TranslationEngine implements AutoCloseable {
     private static final int MAX_OUTSTANDING = 512;
     private static final System.Logger LOGGER = System.getLogger("NPCTranslator-Engine");
 
-    // Queue, attempt and strategy state share one lock. Task execution, logging and future callbacks do not hold it.
+    // 队列、尝试次数与调度策略共用同一把锁；任务执行、日志写出和 future 回调不持锁。
     private final Object lock = new Object();
     private final ArrayDeque<Job<?>> ready = new ArrayDeque<>();
     private final Set<Job<?>> outstanding = new HashSet<>();
@@ -55,7 +55,7 @@ public final class TranslationEngine implements AutoCloseable {
     private boolean closed;
     private Status cachedStatus;
 
-    /** Applied runtime state, not unsaved settings; reads never reset automatic probing. */
+    /** 已应用的运行时状态，非未保存的设置；读取不会重置自动探测进度。 */
     public record Status(ConcurrencyMode mode, int concurrency, int maximum, int inFlight, int queued) { }
 
     public Status status() {
@@ -254,7 +254,7 @@ public final class TranslationEngine implements AutoCloseable {
             if (job.attempt != attempt) return;
             job.attempt = null;
             attempt.thread = null;
-            // Cancellation never releases an active slot: only actual worker completion does.
+            // 取消操作不释放活跃槽位，只有实际工作完成才会释放。
             runningAttempts--;
             previousLimit = concurrency.limit();
             cancelled = job.terminal;
@@ -303,7 +303,7 @@ public final class TranslationEngine implements AutoCloseable {
         synchronized (lock) {
             job.retry = null;
             if (closed || job.terminal) return;
-            // A retry joins the tail only when ready, behind work already waiting for capacity.
+            // 重试任务排到队尾，在已等待容量的任务之后执行。
             ready.addLast(job);
             state = snapshotLocked(job);
             requestDispatchLocked();

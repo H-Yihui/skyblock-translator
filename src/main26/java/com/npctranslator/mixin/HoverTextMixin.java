@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
-/** "Show text" hover events (chat): the text is split into tooltip lines here; translate it first. */
+/** 聊天中的"显示文本"悬停事件：文本在此处被拆分成提示行，须在拆分前完成翻译。 */
 @Mixin(GuiGraphicsExtractor.class)
 public abstract class HoverTextMixin {
     @ModifyArg(method = "componentHoverEffect",

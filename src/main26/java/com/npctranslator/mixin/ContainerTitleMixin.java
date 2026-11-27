@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/** Display titles only: the original menu title remains available to other mods. */
+/** 仅替换显示层标题，原始菜单标题对其他模组仍可正常读取。 */
 @Mixin(AbstractContainerScreen.class)
 public abstract class ContainerTitleMixin {
     @Redirect(method="extractLabels", at=@At(value="FIELD",target="Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;title:Lnet/minecraft/network/chat/Component;",opcode=180),require=1)

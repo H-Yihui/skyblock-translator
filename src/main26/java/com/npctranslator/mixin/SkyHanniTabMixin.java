@@ -10,13 +10,13 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
-/** Optional compact-Tab renderer support: never modifies TabLine/TabWidget/parser data. */
+/** 可选的 SkyHanni 紧凑 Tab 渲染支持：不修改 TabLine、TabWidget 或解析器的底层数据。 */
 @Pseudo
 @Mixin(targets = "at.hannibal2.skyhanni.features.misc.compacttablist.TabListRenderer", remap = false)
 public abstract class SkyHanniTabMixin {
     private static Component npctranslator$display(Component original) {
         if (original == null) return null;
-        // Compact rows may contain player names without a level/rank. Keep ambiguous bare names.
+        // 紧凑行可能包含不带等级/段位前缀的玩家名，对无法区分的裸名保留原文。
         String plain = original.getString().replaceAll("§.", "").trim();
         if (plain.matches("[A-Za-z0-9_]{1,16}")) return original;
         return HudTranslator.tabText(original);

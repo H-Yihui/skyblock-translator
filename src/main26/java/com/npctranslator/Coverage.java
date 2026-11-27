@@ -15,9 +15,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
- * How much of what the player sees is covered by the translation data. Every distinct line (numbers
- * folded) that needs translating is counted once as covered or not covered; uncovered lines are appended
- * to config/npc_translator_missing.tsv (where, English) so they can be added to the term table.
+ * 统计玩家所见文本在翻译数据中的覆盖率。每条需要翻译的去重行（数字已折叠）
+ * 都会被记录为已覆盖或未覆盖；未覆盖的行会追加到 config/npc_translator_missing.tsv
+ * （位置、英文），以便后续补充到术语表。
  */
 public final class Coverage {
 
@@ -30,7 +30,7 @@ public final class Coverage {
 
     private Coverage() {}
 
-    /** A line was shown; {@code translated} tells whether a translation was found. */
+    /** 记录一条已显示的文本；{@code translated} 表示是否找到了译文。 */
     public static void record(String formatted, boolean translated, String where) {
         if (formatted == null) return;
         String plain = TranslationUtil.stripColorCodes(formatted).trim();
@@ -74,7 +74,7 @@ public final class Coverage {
 
     public static int missing() { return MISSING.size(); }
 
-    /** Up to {@code n} uncovered lines grouped by place, most frequent place first. */
+    /** 按出现位置分组返回最多 {@code n} 条未覆盖文本的统计，出现最多的位置排在前面。 */
     public static List<String> summary(int n) {
         Map<String, Integer> byPlace = new ConcurrentHashMap<>();
         for (String where : MISSING.values()) byPlace.merge(where.isEmpty() ? "其他" : where, 1, Integer::sum);

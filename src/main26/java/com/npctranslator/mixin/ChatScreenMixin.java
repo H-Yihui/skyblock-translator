@@ -52,7 +52,7 @@ public abstract class ChatScreenMixin {
         String source = value.substring(0, value.length() - TRIGGER.length());
         if (source.isBlank() || source.stripLeading().startsWith("/")) return;
 
-        // Leave the three spaces in the edit box until this frame has been extracted for rendering.
+        // 在本帧渲染抽取完成前，将三个空格保留在输入框中。
         npctranslator$triggerRevision = npctranslator$editRevision;
         npctranslator$queuedSource = source;
         npctranslator$queuedTriggerValue = value;

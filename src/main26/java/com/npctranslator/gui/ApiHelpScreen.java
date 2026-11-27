@@ -41,13 +41,13 @@ public class ApiHelpScreen extends Screen {
             }).bounds(x, startY + padding * i, buttonWidth, buttonHeight).build());
         }
 
-        // Back Button
+        // 返回按钮
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.api_help.back"), button -> {
             ClientAccess.setScreen(this.minecraft, parent);
         }).bounds(x, startY + padding * presets.length + 10, buttonWidth, buttonHeight).build());
     }
 
-    /** Opens a web page; Minecraft's own helper differs between 26.2 and 26.3, so it is looked up at runtime. */
+    /** 打开网页；Minecraft 26.2 与 26.3 的内置辅助方法不同，因此在运行时反射查找。 */
     private static void openLink(String url) {
         try {
             Object platform = Class.forName("net.minecraft.util.Util").getMethod("getPlatform").invoke(null);

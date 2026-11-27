@@ -22,9 +22,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Enchantment subtitles: for every enchantment found in a tooltip (English or Chinese name followed
- * by a level), a grey line "中文名 English — short function" can be shown under the tooltip.
- * Data: built-in assets/.../enchant_hints.json, overridden by config/npc_translator_enchants.json.
+ * 附魔副标题提示：对于提示框中找到的每个附魔（英文或中文名称后接等级），
+ * 在提示框下方显示一行灰色说明「中文名 English — 简短功能」。
+ * 数据来源：内置 assets/.../enchant_hints.json，可被 config/npc_translator_enchants.json 覆盖。
  */
 public final class EnchantHints {
 
@@ -38,10 +38,10 @@ public final class EnchantHints {
     private static volatile Pattern pattern;
     private static volatile Map<String, Entry> byEnglish = Map.of();
     private static volatile Pattern listPattern;
-    /** What may remain on a line that is only a list of enchantments: levels, arrows, separators, bullets. */
+    /** 仅包含附魔列表的行中允许残留的字符：等级、箭头、分隔符、项目符号。 */
     private static final Pattern LIST_LEFTOVER = Pattern.compile("^[\\s,，、;；/|›»•◆▸+\\-→>:：()（）0-9IVXLC]*$");
     private static volatile boolean loaded;
-    /** Names that stand for a group, not one enchantment ("Ultimate enchant"): no level after them. */
+    /** 代表一组而非单个附魔的通用名称（如 "Ultimate enchant"）：后面不跟等级。 */
     private static volatile Map<String, Entry> generics = Map.of();
     private static final Pattern LIST_SPLIT = Pattern.compile("[,，、;；]");
     private static final Pattern BULLETS = Pattern.compile("^[\\s›»•◆▸>\\-→:：]+|[\\s.。]+$");
@@ -83,7 +83,7 @@ public final class EnchantHints {
             enAlt.append(Pattern.quote(k));
         }
         byEnglish = english;
-        // "not preceded by a letter" — but a letter that is a colour/format code (§l) does not count
+        // 「前面不能是字母」——但颜色/格式码中的字母（如 §l）不计入
         listPattern = en.isEmpty() ? null : Pattern.compile("(?<!(?<!§)[A-Za-z])(" + enAlt + ")(?![A-Za-z])");
         List<String> keys = new ArrayList<>(names.keySet());
         keys.sort((a, b) -> b.length() - a.length());
@@ -101,7 +101,7 @@ public final class EnchantHints {
             if (e.zh != null && !e.zh.isEmpty()) gen.put(e.zh.toLowerCase(), e);
         }
         generics = gen;
-        // a name always followed by its level in SkyBlock lore ("Sharpness VII", "锋利 VII")
+        // SkyBlock 物品描述中附魔名称后总是跟着等级（如 "Sharpness VII"、"锋利 VII"）
         pattern = keys.isEmpty() ? null : Pattern.compile("(?<![A-Za-z])(" + alt + ") ?([IVXL]{1,4})(?![A-Za-z])");
     }
 
@@ -122,13 +122,13 @@ public final class EnchantHints {
             if (o.has("aliases") && o.get("aliases").isJsonArray()) {
                 for (JsonElement a : o.getAsJsonArray("aliases")) aliases.add(a.getAsString());
             } else if (into.containsKey(en)) {
-                aliases.addAll(into.get(en).aliases()); // a user file without aliases keeps the built-in ones
+                aliases.addAll(into.get(en).aliases()); // 用户配置文件未指定别名时保留内置别名
             }
             into.put(en, new Entry(en, zh, hint, ult, aliases, generic));
         }
     }
 
-    /** Enchantments mentioned in the tooltip, in order of appearance, without duplicates. */
+    /** 按出现顺序返回提示框中提到的附魔（已去重）。 */
     public static List<Entry> find(List<Component> tooltip) {
         load();
         List<Entry> out = new ArrayList<>();
@@ -151,9 +151,9 @@ public final class EnchantHints {
     }
 
     /**
-     * A line that is nothing but enchantment names (with optional levels, arrows, commas), e.g.
-     * "Sharpness VII, Critical VII" or Skyblocker's "› Smoldering, Tabasco, Vicious": every name is
-     * swapped for its Chinese name, colours kept. Returns null for any other line.
+     * 处理仅包含附魔名称的行（可带等级、箭头、逗号），例如
+     * "Sharpness VII, Critical VII" 或 Skyblocker 的 "› Smoldering, Tabasco, Vicious"：
+     * 将每个附魔名称替换为其中文译名并保留颜色。若为其他类型的行则返回 null。
      */
     public static String translateList(String formatted) {
         load();
@@ -172,7 +172,7 @@ public final class EnchantHints {
         }
         rest.append(plain.substring(last));
         if (count == 0 || !LIST_LEFTOVER.matcher(rest).matches()) return null;
-        // a single bare word ("Power", "Protection") may be a menu label, not an enchantment: needs a level
+        // 单个裸词（如 "Power"、"Protection"）可能是菜单标签而非附魔：必须带有等级才算
         if (count == 1 && !generic && !rest.toString().matches(".*[IVXLC].*")) return null;
         Matcher f = listPattern.matcher(formatted);
         StringBuilder out = new StringBuilder();

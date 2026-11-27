@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Native Bazaar price levels: translate words, never cache or recompute market values. */
+/** 原生 Bazaar 价格档位：仅翻译文字，不缓存或重算市场数值。 */
 public final class OrderBookText {
     private OrderBookText() {}
     private static final String NUMBER = "[0-9][0-9,.]*";
@@ -42,7 +42,7 @@ public final class OrderBookText {
     private static boolean valid(String relation, String noun) {
         return relation.equals("in") ? noun.startsWith("order") : noun.startsWith("offer");
     }
-    /** Single and plural are one capture template. Recognises saved templates for migration too. */
+    /** 单复数共用同一捕获模板，同时兼容已保存的旧模板以便迁移。 */
     public static String collectionTemplate(String raw) {
         if (!candidate(raw)) return null;
         View v = new View(raw);
@@ -58,7 +58,7 @@ public final class OrderBookText {
         return "- {0} coins each | {1}x " + relation + " {2} "
                 + (relation.equals("in") ? "orders" : "offers");
     }
-    /** Price levels and headings are table boundaries, never wrapped prose. */
+    /** 价格档位与标题行作为表格边界，不参与跨行正文合并。 */
     public static boolean isBoundary(String raw) {
         if (raw == null) return false;
         if (candidate(raw) && collectionTemplate(raw) != null) return true;
@@ -67,7 +67,7 @@ public final class OrderBookText {
     }
     public static String cacheLine(String raw) {
         String shape = collectionTemplate(raw);
-        // Placeholders would stop TranslationUtil from normalising the rest of the tooltip.
+        // 占位符会阻止 TranslationUtil 对提示框其余部分进行归一化处理。
         return shape == null ? raw : shape.replace("{0}", "0").replace("{1}", "0").replace("{2}", "0");
     }
     public static String translate(String raw) {
@@ -80,7 +80,7 @@ public final class OrderBookText {
         }
         View v = new View(raw); Matcher m = ROW.matcher(v.plain);
         if (!m.matches() || !valid(m.group(5), m.group(7))) return null;
-        // Backwards replacements leave every numeric span, separator and numeric style untouched.
+        // 从后向前替换，以保持所有数字区间、分隔符及数字样式不受影响。
         String out = v.replace(m.start(7), m.end(7), m.group(5).equals("in") ? "笔买单" : "笔卖单");
         out = new View(out).replace(m.start(5), m.end(5), m.group(5).equals("in") ? "分布于" : "来自");
         out = new View(out).replace(m.start(4), m.end(4), " 件");

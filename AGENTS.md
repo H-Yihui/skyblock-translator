@@ -96,3 +96,7 @@ python tools/export_skyblockzh.py <SkyBlockZH根目录> <已存在的输出目�
 - `F8` 或 `/translate report <备注>`：查看 `config/npc_translator_reports.txt`。
 
 生成数据变更需检查生成差异和占位符保留情况；采集表中未填写“校对译名”或占位符不匹配的行会跳过。交付时明确说明构建阻塞和未执行的客户端场景，不得将未验证内容描述为 QA 已通过。
+
+## 注释规范
+
+- 写代码务必加上注释，且注释必须全部使用中文，仅保留专有名词、特定缩写和必要的技术术语。

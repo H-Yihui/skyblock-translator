@@ -100,7 +100,7 @@ public final class ComponentFormatting {
                 current.append(formatted.charAt(i));
             }
         }
-        // Flush remaining
+        // Flush remaining（冲出剩余片段）
         if (current.length() > 0) {
             MutableComponent segment = Component.literal(current.toString());
             applyStyle(segment, currentColor, bold, italic, underline, strikethrough, obfuscated);
@@ -143,7 +143,7 @@ public final class ComponentFormatting {
         text.visit((style, string) -> {
             net.minecraft.network.chat.TextColor color = style.getColor();
             if (color != null) {
-                // Use our reverse map: rgb -> §code
+                // 使用反查表将 RGB 还原为 §code
                 int rgb = color.getValue() & 0xFFFFFF;
                 Character code = COLOR_TO_CODE.get(rgb);
                 if (code != null) {

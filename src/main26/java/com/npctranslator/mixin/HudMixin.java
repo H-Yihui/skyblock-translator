@@ -17,9 +17,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import com.npctranslator.TextCollector;
 
 /**
- * 26.2+ split the HUD out of Gui into Hud. Hook points (sidebar title / sidebar rows / the item
- * name above the hotbar) were checked against the 26.2–26.3 hooks used by other SkyBlock text mods.
- * Everything is require = 0: if Mojang renames something, that piece just stays English.
+ * 26.2 及以上版本将 HUD 从 Gui 拆分到 Hud。
+ * 钩子位置（记分板侧边栏标题、侧边栏行、快捷栏上方物品名称）
+ * 参照了其他 SkyBlock 文本模组在 26.2–26.3 中使用的注入点。
+ * 全部 require = 0：若 Mojang 重命名了某方法，该段文字保持英文即可。
  */
 @Mixin(Hud.class)
 public abstract class HudMixin {
@@ -51,7 +52,7 @@ public abstract class HudMixin {
         HudTranslator.selectedItemName(graphics, font, text, x, y, width, color);
     }
 
-    // ---- text collection: titles, subtitles, action bar ----
+    // ---- 文本采集：标题、副标题、动作栏 ----
 
     @Inject(method = "setTitle", at = @At("HEAD"), require = 1)
     private void npctranslator$title(Component title, CallbackInfo ci) {

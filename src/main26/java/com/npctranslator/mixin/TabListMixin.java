@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.UUID;
 
-/** Raw getters/setters stay English for SkyHanni; only this screen's render inputs are translated. */
+/** 底层 getter/setter 保持英文供 SkyHanni 使用；仅翻译本界面的渲染输入。 */
 @Mixin(PlayerTabOverlay.class)
 public abstract class TabListMixin {
     @Shadow private Component header;

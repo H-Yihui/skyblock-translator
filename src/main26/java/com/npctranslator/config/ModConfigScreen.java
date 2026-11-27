@@ -53,7 +53,7 @@ public class ModConfigScreen {
                         .enumClass(ModConfig.ApiPreset.class)
                         .formatValue(val -> Component.literal(val.displayName)))
                 .listener((opt, val) -> {
-                    // picking a provider fills in its address and a suggested model (both can still be edited)
+                    // 选中服务商时自动填入其地址与推荐模型名（仍可手动编辑）
                     if (val == null || val == lastPreset[0]) return;
                     lastPreset[0] = val;
                     if (val == ModConfig.ApiPreset.CUSTOM) return;
@@ -496,7 +496,7 @@ public class ModConfigScreen {
     private static LabelOption schedulerStatusLabel() {
         TranslationEngine.Status[] previous = { null };
         Component[] label = { Component.empty() };
-        // A label reads its state on every render. Immutable backing keeps this display read-only.
+        // 标签在每次渲染时读取状态，不可变后端使其只读。
         return LabelOption.createBuilder()
                 .state(StateManager.createImmutable(Component.empty()).xmap(ignored -> {
                     TranslationEngine.Status status = TranslationEngine.INSTANCE.status();

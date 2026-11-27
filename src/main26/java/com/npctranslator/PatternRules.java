@@ -5,9 +5,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Lines with a fixed structure that would otherwise become one dictionary entry per item,
- * e.g. the Bazaar history: "5m ago Instant Sell of 64x Enchanted Diamond by [MVP+] Name".
- * They are built locally from their parts; the item name goes through the glossary / phrase book.
+ * 具有固定结构的行文本（否则会为每个物品生成一条词典记录），
+ * 例如 Bazaar 历史记录："5m ago Instant Sell of 64x Enchanted Diamond by [MVP+] Name"。
+ * 此类文本由各部分在本地拼接而成，物品名称通过术语表或短语库翻译。
  */
 public final class PatternRules {
 
@@ -24,11 +24,11 @@ public final class PatternRules {
             "Cancelled Sell Offer", "取消出售挂单",
             "Cancelled Buy Order", "取消收购订单");
 
-    /** Bazaar history entry, matched on the text without colour codes. */
+    /** Bazaar 历史记录条目，在去除颜色代码后的文本上匹配。 */
     private static final Pattern HISTORY = Pattern.compile(
             "^(\\d+)([smhd]) ago (Instant Sell|Instant Buy|Claimed Sell Offer|Claimed Buy Order|Cancelled Sell Offer|Cancelled Buy Order|Sell Offer|Buy Order) of ([\\d,]+)x\\s+(.+?)(?:\\s+by\\s+(.+))?$");
 
-    /** §-formatted Chinese line, or null when no rule applies. */
+    /** 返回带 § 格式码的中文行，若无规则匹配则返回 null。 */
     public static String translate(String formatted) {
         if (formatted == null || formatted.length() < 10 || !NPCTranslatorClient.corpusAllowed()) return null;
         String plain = TranslationUtil.stripColorCodes(formatted).replaceAll("\\s+", " ").trim();
@@ -42,7 +42,7 @@ public final class PatternRules {
                 .append("§a").append(m.group(4)).append("§7x ")
                 .append(itemColour(formatted, item)).append(itemZh);
         if (m.group(6) != null) {
-            // keep the player's rank colours: take the formatted text after the last "by "
+            // 保留玩家的段位颜色：截取最后一个 "by " 之后的带格式文本
             int by = formatted.lastIndexOf("by ");
             String who = by >= 0 ? formatted.substring(by + 3).trim() : m.group(6);
             out.append(" §7由 ").append(who);
@@ -57,7 +57,7 @@ public final class PatternRules {
             String pb = PhraseBook.translate(item);
             if (pb != null) return TranslationUtil.stripColorCodes(pb).trim();
         } catch (Throwable ignored) {
-            // data not loaded yet: keep the English name
+            // 数据尚未加载完成：保留英文原名
         }
         return item;
     }

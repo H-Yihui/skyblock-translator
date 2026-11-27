@@ -12,8 +12,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Hover text of chat and other text components ("show text" hover events: NPC dialogue options, reward
- * details, "Click to …" hints): collected ("悬停提示") and translated line by line, wrapped sentences joined.
+ * 聊天及其他文本组件的悬停文本（"show text" 悬停事件：NPC 对话选项、奖励详情、
+ * "Click to …" 提示）：按「悬停提示」采集并逐行翻译，同时合并折行句子。
  */
 public final class HoverText {
 
@@ -41,7 +41,7 @@ public final class HoverText {
         FormattedText shown = value;
         ModConfig cfg = ModConfig.INSTANCE;
         if (cfg != null && cfg.enabled && cfg.usePhrasebook) {
-            // line 0 of a tooltip is never joined (item name): put an empty line in front
+            // 提示框第 0 行（物品名称）从不参与合并：在前面补一个空行
             String[] out = PhraseBook.translateLines(prepend(lines));
             StringBuilder sb = new StringBuilder();
             boolean any = false, first = true;
@@ -59,7 +59,7 @@ public final class HoverText {
         return shown;
     }
 
-    /** recordSentences skips line 0 (an item name); hover text has none, so give it an empty first line. */
+    /** recordSentences 会跳过第 0 行（物品名称）；悬停文本没有物品名，因此补一个空的首行。 */
     private static List<String> prepend(List<String> lines) {
         List<String> l = new ArrayList<>(lines.size() + 1);
         l.add("");

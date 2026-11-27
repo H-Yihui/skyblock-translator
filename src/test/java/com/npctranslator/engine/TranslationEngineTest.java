@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.SSLHandshakeException;
 
-/** Pure-JDK behavioral regression runner; also runnable without Fabric or a test framework. */
+/** 纯 JDK 行为回归入口；无需 Fabric 或测试框架即可运行。 */
 public final class TranslationEngineTest {
     private static TranslationEngine.Settings settings(int limit, TranslationEngine.BackoffMode mode, int retries) {
         return new TranslationEngine.Settings(TranslationEngine.ConcurrencyMode.FIXED, limit, mode, retries, 100);
@@ -91,7 +91,7 @@ public final class TranslationEngineTest {
             var next = engine.submit(() -> { nextEntered.countDown(); return 5; });
             begin.countDown();
             get(a); get(b);
-            await(pairEntered); // Requires growth from one consumer to two.
+            await(pairEntered); // 需要并发从 1 增长到 2 才能让两个任务同时运行。
             TranslationEngine.Status grown = engine.status();
             require(grown.concurrency() == 2 && grown.inFlight() == 2 && grown.queued() == 1,
                     "live display must expose automatic growth and actual running/queued counts");
@@ -121,7 +121,7 @@ public final class TranslationEngineTest {
                 throw new HttpTimeoutException("test timeout");
             });
             await(firstAttempt);
-            // This task must consume the freed slot before the timed-out task retries.
+            // 该任务必须在超时任务重试之前消费已释放的槽位。
             require(get(engine.submit(() -> attempts.get())) == 1, "backoff must not occupy a consumer slot");
             expectFailure(failing, HttpTimeoutException.class);
             require(attempts.get() == 3, "two retries means three attempts total");

@@ -45,10 +45,10 @@ public class ChatBubbleRenderer {
         for (List<ChatBubble> stack : stacks) {
             if (stack.isEmpty()) continue;
 
-            // Use the latest bubble's location
+            // 使用最新气泡的位置
             ChatBubble baseBubble = stack.get(stack.size() - 1);
 
-            // Follow entity if tracked
+            // 若正在追踪实体则跟随其位置
             if (baseBubble.entityId != -1) {
                 Entity e = client.level.getEntity(baseBubble.entityId);
                 if (e != null) {
@@ -63,7 +63,7 @@ public class ChatBubbleRenderer {
             double distSq = client.player.distanceToSqr(baseBubble.x, baseBubble.y, baseBubble.z);
             if (distSq > maxDistSq) continue;
 
-            // Project world coordinates (baseBubble.x, baseBubble.y, baseBubble.z) to screen
+            // 将世界坐标 (baseBubble.x, baseBubble.y, baseBubble.z) 投影到屏幕空间
             float dx = (float) (baseBubble.x - camPos.x);
             float dy = (float) (baseBubble.y - camPos.y);
             float dz = (float) (baseBubble.z - camPos.z);
@@ -72,7 +72,7 @@ public class ChatBubbleRenderer {
             Quaternionf rot = new Quaternionf(camera.rotation()).conjugate();
             rot.transform(rel);
 
-            // In front of camera check (OpenGL view space: -Z is forward)
+            // 检查是否在相机前方（OpenGL 视图空间：-Z 为正前方）
             if (rel.z >= -0.5f) continue;
 
             float depth = -rel.z;
@@ -91,8 +91,8 @@ public class ChatBubbleRenderer {
                 continue;
             }
 
-            // Stack bubbles vertically from bottom (newest) to top (oldest)
-            // stack is ordered: index 0 is oldest, index (size - 1) is newest.
+            // 从底部（最新）到顶部（最旧）垂直堆叠气泡
+            // stack 的顺序：索引 0 为最旧，索引 (size - 1) 为最新。
             int currentBottomY = screenY - 10;
 
             for (int i = stack.size() - 1; i >= 0; i--) {
@@ -121,52 +121,52 @@ public class ChatBubbleRenderer {
                 int x1 = screenX - bubbleWidth / 2;
                 int x2 = screenX + bubbleWidth / 2;
 
-                // Older bubbles have slightly softer alpha to focus on the active dialogue
+                // 较旧的气泡使用略微柔和的透明度，以突出当前对话
                 float renderAlpha = isBottomBubble ? alpha : alpha * 0.90f;
 
                 int bgAlpha = (int) (renderAlpha * 220) & 0xFF;
                 int borderAlpha = (int) (renderAlpha * 245) & 0xFF;
                 int textAlpha = (int) (renderAlpha * 255) & 0xFF;
 
-                int bgColor = (bgAlpha << 24) | 0x10172A;     // Deep slate background
-                int borderColor = (borderAlpha << 24) | 0x38BDF8; // Sky blue border
-                int titleColor = (textAlpha << 24) | 0xFBBF24;    // Warm gold title
-                int textColor = (textAlpha << 24) | 0xF8FAFC;     // Soft white text
+                int bgColor = (bgAlpha << 24) | 0x10172A;     // 深石板色背景
+                int borderColor = (borderAlpha << 24) | 0x38BDF8; // 天蓝色边框
+                int titleColor = (textAlpha << 24) | 0xFBBF24;    // 暖金色标题
+                int textColor = (textAlpha << 24) | 0xF8FAFC;     // 柔和白色正文
 
-                // 1. Natural Rounded Bubble Body & Outline
+                // 1. 自然圆角气泡主体与边框
                 drawRoundedBubble(context, x1, y1, x2, y2, bgColor, borderColor);
 
-                // 2. Downward Pointer Tail on the bottom bubble (pointing to NPC head)
+                // 2. 底部气泡的向下指示小尾巴（指向 NPC 头部）
                 if (isBottomBubble) {
                     drawTail(context, screenX, y2, bgColor, borderColor);
                 }
 
-                // 3. Title (Speaker Name) on the top-most bubble
+                // 3. 最顶部气泡的标题（发言者名称）
                 int textY = y1 + 5;
                 if (isTopBubble) {
                     context.text(font, title, x1 + 9, textY, titleColor, true);
                     textY += 12;
                 }
 
-                // 4. Dialogue lines
+                // 4. 对话正文行
                 for (int l = 0; l < maxLinesToRender; l++) {
                     context.text(font, lines.get(l), x1 + 9, textY, textColor, true);
                     textY += 10;
                 }
 
-                // Move bottom anchor up for the next stacked bubble with a 5px gap
+                // 将底部锚点上移并留出 5px 间距，用于下一个堆叠气泡
                 currentBottomY = y1 - 5;
             }
         }
     }
 
     private static void drawRoundedBubble(GuiGraphicsExtractor context, int x1, int y1, int x2, int y2, int bgColor, int borderColor) {
-        // Main center fill
+        // 中心主体填充
         context.fill(x1 + 3, y1, x2 - 3, y2, bgColor);
         context.fill(x1, y1 + 3, x1 + 3, y2 - 3, bgColor);
         context.fill(x2 - 3, y1 + 3, x2, y2 - 3, bgColor);
 
-        // Soft corner fills
+        // 柔和圆角填充
         context.fill(x1 + 1, y1 + 2, x1 + 3, y1 + 3, bgColor);
         context.fill(x2 - 3, y1 + 2, x2 - 1, y1 + 3, bgColor);
         context.fill(x1 + 1, y2 - 3, x1 + 3, y2 - 2, bgColor);
@@ -176,37 +176,37 @@ public class ChatBubbleRenderer {
         context.fill(x1 + 2, y2 - 2, x1 + 3, y2 - 1, bgColor);
         context.fill(x2 - 3, y2 - 2, x2 - 2, y2 - 1, bgColor);
 
-        // Borders - horizontal lines
+        // 边框 - 水平线
         context.fill(x1 + 3, y1, x2 - 3, y1 + 1, borderColor);
         context.fill(x1 + 3, y2 - 1, x2 - 3, y2, borderColor);
 
-        // Borders - vertical lines
+        // 边框 - 垂直线
         context.fill(x1, y1 + 3, x1 + 1, y2 - 3, borderColor);
         context.fill(x2 - 1, y1 + 3, x2, y2 - 3, borderColor);
 
-        // Rounded corner border pixels
-        // Top-left
+        // 圆角边框像素
+        // 左上角
         context.fill(x1 + 1, y1 + 2, x1 + 2, y1 + 3, borderColor);
         context.fill(x1 + 2, y1 + 1, x1 + 3, y1 + 2, borderColor);
-        // Top-right
+        // 右上角
         context.fill(x2 - 2, y1 + 2, x2 - 1, y1 + 3, borderColor);
         context.fill(x2 - 3, y1 + 1, x2 - 2, y1 + 2, borderColor);
-        // Bottom-left
+        // 左下角
         context.fill(x1 + 1, y2 - 3, x1 + 2, y2 - 2, borderColor);
         context.fill(x1 + 2, y2 - 2, x1 + 3, y2 - 1, borderColor);
-        // Bottom-right
+        // 右下角
         context.fill(x2 - 2, y2 - 3, x2 - 1, y2 - 2, borderColor);
         context.fill(x2 - 3, y2 - 2, x2 - 2, y2 - 1, borderColor);
     }
 
     private static void drawTail(GuiGraphicsExtractor context, int screenX, int y2, int bgColor, int borderColor) {
-        // Triangular pointer tail pointing towards NPC head
+        // 指向 NPC 头部的三角形指示小尾巴
         context.fill(screenX - 3, y2, screenX + 4, y2 + 1, borderColor);
         context.fill(screenX - 2, y2 + 1, screenX + 3, y2 + 2, borderColor);
         context.fill(screenX - 1, y2 + 2, screenX + 2, y2 + 3, borderColor);
         context.fill(screenX, y2 + 3, screenX + 1, y2 + 4, borderColor);
 
-        // Inner tail fill
+        // 小尾巴内部填充
         context.fill(screenX - 2, y2, screenX + 3, y2 + 1, bgColor);
         context.fill(screenX - 1, y2 + 1, screenX + 2, y2 + 2, bgColor);
         context.fill(screenX, y2 + 2, screenX + 1, y2 + 3, bgColor);

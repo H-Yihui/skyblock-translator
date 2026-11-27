@@ -25,7 +25,7 @@ public class GuiGraphicsMixin {
         return NPCTranslatorClient.processRenderedTooltip(components);
     }
 
-    /** Single-line tooltips drawn directly by mods. */
+    /** 其他模组直接绘制的单行提示框文本。 */
     @ModifyVariable(method = "setTooltipForNextFrame(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IILnet/minecraft/resources/Identifier;)V",
             at = @At("HEAD"), argsOnly = true, require = 0)
     private Component npctranslator$singleTooltip(Component text) {

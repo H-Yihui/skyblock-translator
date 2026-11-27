@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.*;
 
-/** Only known cycling-menu tooltips; item names and lore keep their normal matching path. */
+/** 仅处理已知的循环切换菜单提示框；物品名称和描述仍走常规匹配路径。 */
 public final class FilterMenuText {
     private FilterMenuText() {}
     private static final Pattern CODE = Pattern.compile("(?i)§[0-9a-fk-or]");
@@ -27,7 +27,7 @@ public final class FilterMenuText {
         if (options.has(k)) {
             Matcher m = PREFIX.matcher(s);
             if (!m.matches()) return null;
-            // Retain the original indentation, marker, colours and final reset codes.
+            // 保留原有的缩进、前缀标记、颜色码以及末尾的重置代码。
             String suffix = "";
             Matcher tail = Pattern.compile("((?:(?i:§[0-9a-fk-or]))+)$").matcher(s.stripTrailing());
             if (tail.find()) suffix = tail.group(1);
@@ -63,7 +63,7 @@ public final class FilterMenuText {
         for (int i = 1; i < lines.size(); i++) out[i] = line(lines.get(i), options);
         return out;
     }
-    /** Known option rows are barriers: no whole-sentence template may absorb their neighbours. */
+    /** 已知选项行作为分段屏障：整句模板不得跨过它们合并相邻行。 */
     public static String[] translateLines(List<String> lines, String[] overrides) {
         if (overrides == null) return PhraseBook.translateLines(lines);
         String[] out = overrides.clone();
@@ -72,7 +72,7 @@ public final class FilterMenuText {
             int end = i + 1;
             while (end < lines.size() && overrides[end] == null) end++;
             List<String> segment = new ArrayList<>();
-            if (i > 0) segment.add(""); // Preserve the original title-only no-join rule.
+            if (i > 0) segment.add(""); // 保留“仅标题行不参与合并”的原有规则。
             segment.addAll(lines.subList(i, end));
             String[] translated = PhraseBook.translateLines(segment);
             System.arraycopy(translated, i > 0 ? 1 : 0, out, i, end - i);

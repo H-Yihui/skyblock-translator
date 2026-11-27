@@ -19,8 +19,8 @@ import java.util.Map;
 
 /**
  * config/npc_translator_glossary.json  —  { "English term": "固定译名", ... }
- * Keys starting with "_" are comments. The file is re-read automatically when it changes,
- * so edits take effect without restarting the game.
+ * 以下划线 "_" 开头的键为注释。文件修改后会自动重新读取，
+ * 因此无需重启游戏即可生效。
  */
 public final class Glossary {
 
@@ -45,7 +45,7 @@ public final class Glossary {
         }
     }
 
-    /** Current glossary; reloads from disk if the file was modified. */
+    /** 当前术语表；若磁盘文件有修改则重新加载。 */
     public static Map<String, String> get() {
         long mod = FILE.exists() ? FILE.lastModified() : 0L;
         if (mod != loadedModified) {
@@ -79,7 +79,7 @@ public final class Glossary {
 
     private static Map<String, String> builtIn;
 
-    /** Glossary shipped inside the jar (defaults/npc_translator_glossary.json); the config file overrides it. */
+    /** Jar 包内置的术语表（defaults/npc_translator_glossary.json）；配置文件可覆盖其中的条目。 */
     private static synchronized Map<String, String> builtIn() {
         if (builtIn != null) return builtIn;
         Map<String, String> m = new LinkedHashMap<>();
@@ -103,13 +103,13 @@ public final class Glossary {
         return builtIn;
     }
 
-    /** Drops the built-in data so it is rebuilt for the current translation source. */
+    /** 清空内置数据缓存，以便按当前翻译来源重新构建。 */
     public static synchronized void invalidate() {
         builtIn = null;
         loadedModified = Long.MIN_VALUE;
     }
 
-    /** Pre-built index for fast matching (rebuilt when the file changes). */
+    /** 用于快速匹配的预构建索引（文件变更时自动重建）。 */
     public static TranslationUtil.GlossaryIndex index() {
         get();
         return index;
