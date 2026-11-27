@@ -11,12 +11,12 @@ import java.util.Optional;
 
 /** 转换组件与旧式 § 格式码。聊天和提示框使用不同的重置与解析规则。 */
 public final class ComponentFormatting {
-    private ComponentFormatting() {}
-
     // § 格式码到 ChatFormatting 的映射；不用 byCode()，因为部分 MC 版本没有该方法
     private static final java.util.Map<Character, ChatFormatting> CODE_TO_FORMAT = new java.util.HashMap<>();
+
     // 原版 16 色的 RGB 到 § 码映射，供 textToFormattedString 还原颜色
     private static final java.util.Map<Integer, Character> COLOR_TO_CODE = new java.util.HashMap<>();
+
     static {
         CODE_TO_FORMAT.put('0', ChatFormatting.BLACK);
         CODE_TO_FORMAT.put('1', ChatFormatting.DARK_BLUE);
@@ -45,6 +45,7 @@ public final class ComponentFormatting {
         char[] chars =    {'0','1','2','3','4','5','6','7','8','9','a','b','c','d','e','f'};
         for (int i = 0; i < colorCodes.length; i++) COLOR_TO_CODE.put(colorCodes[i], chars[i]);
     }
+
     // 颜色类格式集合：出现新颜色码时需要清除此前的装饰
     private static final java.util.Set<ChatFormatting> COLOR_FORMATS = new java.util.HashSet<>(java.util.Arrays.asList(
         ChatFormatting.BLACK, ChatFormatting.DARK_BLUE, ChatFormatting.DARK_GREEN, ChatFormatting.DARK_AQUA,
@@ -52,6 +53,8 @@ public final class ComponentFormatting {
         ChatFormatting.DARK_GRAY, ChatFormatting.BLUE, ChatFormatting.GREEN, ChatFormatting.AQUA,
         ChatFormatting.RED, ChatFormatting.LIGHT_PURPLE, ChatFormatting.YELLOW, ChatFormatting.WHITE
     ));
+
+    private ComponentFormatting() {}
 
     /** 聊天用序列化：每个片段末尾追加 §r，避免样式串到下一段。 */
     public static String textToFormattedString(Component text) {
@@ -62,6 +65,23 @@ public final class ComponentFormatting {
             return java.util.Optional.empty();
         }, net.minecraft.network.chat.Style.EMPTY);
         return sb.toString();
+    }
+
+    /** 按样式写出颜色、装饰、正文，并在片段末尾补 §r 重置。 */
+    public static void appendFormatted(StringBuilder sb, Style style, String string) {
+        if (style != null && style.getColor() != null) {
+            Character c = COLOR_TO_CODE.get(style.getColor().getValue() & 0xFFFFFF);
+            if (c != null) sb.append('\u00A7').append(c);
+        }
+        if (style != null) {
+            if (style.isBold()) sb.append("\u00A7l");
+            if (style.isItalic()) sb.append("\u00A7o");
+            if (style.isUnderlined()) sb.append("\u00A7n");
+            if (style.isStrikethrough()) sb.append("\u00A7m");
+            if (style.isObfuscated()) sb.append("\u00A7k");
+        }
+        sb.append(string);
+        sb.append("\u00A7r");
     }
 
     /** 聊天用解析：未知格式码直接丢弃，只保留已知颜色与装饰。 */
@@ -107,34 +127,6 @@ public final class ComponentFormatting {
             result.append(segment);
         }
         return result;
-    }
-
-    private static void applyStyle(MutableComponent text, ChatFormatting color, boolean bold, boolean italic, boolean underline, boolean strikethrough, boolean obfuscated) {
-        Style s = Style.EMPTY;
-        if (color != null) s = s.applyFormat(color);
-        if (bold) s = s.applyFormat(ChatFormatting.BOLD);
-        if (italic) s = s.applyFormat(ChatFormatting.ITALIC);
-        if (underline) s = s.applyFormat(ChatFormatting.UNDERLINE);
-        if (strikethrough) s = s.applyFormat(ChatFormatting.STRIKETHROUGH);
-        if (obfuscated) s = s.applyFormat(ChatFormatting.OBFUSCATED);
-        text.withStyle(s);
-    }
-
-    /** 按样式写出颜色、装饰、正文，并在片段末尾补 §r 重置。 */
-    public static void appendFormatted(StringBuilder sb, Style style, String string) {
-        if (style != null && style.getColor() != null) {
-            Character c = COLOR_TO_CODE.get(style.getColor().getValue() & 0xFFFFFF);
-            if (c != null) sb.append('\u00A7').append(c);
-        }
-        if (style != null) {
-            if (style.isBold()) sb.append("\u00A7l");
-            if (style.isItalic()) sb.append("\u00A7o");
-            if (style.isUnderlined()) sb.append("\u00A7n");
-            if (style.isStrikethrough()) sb.append("\u00A7m");
-            if (style.isObfuscated()) sb.append("\u00A7k");
-        }
-        sb.append(string);
-        sb.append("\u00A7r");
     }
 
     /** 提示框与缓存键用序列化：保持原样，不追加 §r。 */
@@ -186,5 +178,16 @@ public final class ComponentFormatting {
             }
         }
         return root;
+    }
+
+    private static void applyStyle(MutableComponent text, ChatFormatting color, boolean bold, boolean italic, boolean underline, boolean strikethrough, boolean obfuscated) {
+        Style s = Style.EMPTY;
+        if (color != null) s = s.applyFormat(color);
+        if (bold) s = s.applyFormat(ChatFormatting.BOLD);
+        if (italic) s = s.applyFormat(ChatFormatting.ITALIC);
+        if (underline) s = s.applyFormat(ChatFormatting.UNDERLINE);
+        if (strikethrough) s = s.applyFormat(ChatFormatting.STRIKETHROUGH);
+        if (obfuscated) s = s.applyFormat(ChatFormatting.OBFUSCATED);
+        text.withStyle(s);
     }
 }

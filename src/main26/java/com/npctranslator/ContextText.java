@@ -8,9 +8,6 @@ import java.util.regex.*;
 
 /** 只翻译完整的使用条件句及指定 NPC 的对话；未命中时返回 null。 */
 public final class ContextText {
-    private ContextText() {
-    }
-
     private static final Map<String, String> CROPS = new HashMap<>();
     private static final PhraseMatcher RYAN;
     private static final Pattern CONTEST = Pattern.compile(
@@ -41,55 +38,11 @@ public final class ContextText {
         RYAN = new PhraseMatcher(entries).withValueTranslator(ContextText::dialogueValue);
     }
 
-    private static String dialogueValue(String s) {
-        String t = TranslationUtil.stripColorCodes(s).trim();
-        Matcher badge = Pattern.compile("^(Campfire (?:Initiate|Adept|Cultist|Scion|God) Badge)(?: ([IVXLCDM]+))?$")
-                .matcher(t);
-        if (badge.matches()) {
-            String zh = TableNames.exact(badge.group(1));
-            return zh == null ? s : leading(s) + zh + (badge.group(2) == null ? "" : " " + badge.group(2));
-        }
-        if (Set.of("Dark Oak Log", "Spruce Log", "Enchanted Acacia Log").contains(t)) {
-            String zh = TableNames.exact(t);
-            return zh == null ? s : leading(s) + zh;
-        }
-        // 玩家名、数字和罗马数字保留原样。
-        return s;
+    private ContextText() {
     }
 
     public static String npcDialogue(String speaker, String body) {
         return "Ryan".equals(speaker) ? RYAN.translate(body) : null;
-    }
-
-    private static String leading(String raw) {
-        Matcher m = Pattern.compile("^(?:§.)*").matcher(raw);
-        return m.find() ? m.group() : "";
-    }
-
-    /** 将纯文本的捕获区间映射回带格式的原文，并保留区间起点的格式码。 */
-    private static String value(String raw, String plain, int from, int to) {
-        int n = 0;
-        int start = -1;
-        int end = raw.length();
-        String active = "";
-        for (int i = 0; i < raw.length(); i++) {
-            if (raw.charAt(i) == '§' && i + 1 < raw.length()) {
-                if (n <= from) {
-                    active = raw.substring(i, i + 2);
-                }
-                i++;
-                continue;
-            }
-            if (n == from && start < 0) {
-                start = i;
-            }
-            if (n == to) {
-                end = i;
-                break;
-            }
-            n++;
-        }
-        return start < 0 ? plain.substring(from, to) : active + raw.substring(start, end);
     }
 
     public static String requirement(String raw) {
@@ -128,5 +81,52 @@ public final class ContextText {
                     + leading(raw) + (m.group(4).equals("!") ? "！" : "。");
         }
         return null;
+    }
+
+    /** 将纯文本的捕获区间映射回带格式的原文，并保留区间起点的格式码。 */
+    private static String value(String raw, String plain, int from, int to) {
+        int n = 0;
+        int start = -1;
+        int end = raw.length();
+        String active = "";
+        for (int i = 0; i < raw.length(); i++) {
+            if (raw.charAt(i) == '§' && i + 1 < raw.length()) {
+                if (n <= from) {
+                    active = raw.substring(i, i + 2);
+                }
+                i++;
+                continue;
+            }
+            if (n == from && start < 0) {
+                start = i;
+            }
+            if (n == to) {
+                end = i;
+                break;
+            }
+            n++;
+        }
+        return start < 0 ? plain.substring(from, to) : active + raw.substring(start, end);
+    }
+
+    private static String dialogueValue(String s) {
+        String t = TranslationUtil.stripColorCodes(s).trim();
+        Matcher badge = Pattern.compile("^(Campfire (?:Initiate|Adept|Cultist|Scion|God) Badge)(?: ([IVXLCDM]+))?$")
+                .matcher(t);
+        if (badge.matches()) {
+            String zh = TableNames.exact(badge.group(1));
+            return zh == null ? s : leading(s) + zh + (badge.group(2) == null ? "" : " " + badge.group(2));
+        }
+        if (Set.of("Dark Oak Log", "Spruce Log", "Enchanted Acacia Log").contains(t)) {
+            String zh = TableNames.exact(t);
+            return zh == null ? s : leading(s) + zh;
+        }
+        // 玩家名、数字和罗马数字保留原样。
+        return s;
+    }
+
+    private static String leading(String raw) {
+        Matcher m = Pattern.compile("^(?:§.)*").matcher(raw);
+        return m.find() ? m.group() : "";
     }
 }

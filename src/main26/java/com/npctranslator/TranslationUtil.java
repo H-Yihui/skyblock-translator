@@ -19,28 +19,6 @@ import java.util.regex.Pattern;
  *  - Prompt 构造、<think> 思考标签剥离、Base URL 规范化、批量响应解析。
  */
 public final class TranslationUtil {
-
-    private TranslationUtil() {}
-
-    /** 将数字替换为 {0}、{1}... 占位符后的文本模板。 */
-    public static final class Template {
-        public final String text;
-        public final List<String> numbers;
-
-        public Template(String text, List<String> numbers) {
-            this.text = text;
-            this.numbers = numbers;
-        }
-
-        public static Template raw(String text) {
-            return new Template(text, Collections.emptyList());
-        }
-
-        public boolean hasNumbers() {
-            return !numbers.isEmpty();
-        }
-    }
-
     // 紧跟在 '§' 后的数字是颜色代码（如 §6），不是数值。
     // 示例：1,234,567.89 | 12.5 | 300
     private static final Pattern NUMBER = Pattern.compile(
@@ -48,6 +26,12 @@ public final class TranslationUtil {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\d+)\\}");
     private static final Pattern THINK = Pattern.compile("(?is)<think>.*?</think>");
     private static final Pattern COLOR_CODE = Pattern.compile("(?i)§[0-9a-fk-or]");
+
+    private static final Pattern ENGLISH_WORD = Pattern.compile("[A-Za-z][A-Za-z']+");
+    private static final Pattern ROMAN = Pattern.compile("[IVXLCDM]+");
+    private static final Pattern RESOURCE_ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_/.-]+$");
+
+    private TranslationUtil() {}
 
     public static Template normalize(String line) {
         if (line == null || line.isEmpty()) return Template.raw(line == null ? "" : line);
@@ -89,18 +73,6 @@ public final class TranslationUtil {
         if (translated == null) return false;
         return placeholderSet(template).equals(placeholderSet(translated));
     }
-
-    private static Set<String> placeholderSet(String s) {
-        Set<String> out = new HashSet<>();
-        if (s == null) return out;
-        Matcher m = PLACEHOLDER.matcher(s);
-        while (m.find()) out.add(m.group(1));
-        return out;
-    }
-
-    private static final Pattern ENGLISH_WORD = Pattern.compile("[A-Za-z][A-Za-z']+");
-    private static final Pattern ROMAN = Pattern.compile("[IVXLCDM]+");
-    private static final Pattern RESOURCE_ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_/.-]+$");
 
     /**
      * 判断文本行是否仍包含需要交由 AI 翻译的英文内容。罗马数字、物品 ID（如 "minecraft:iron_sword"）
@@ -150,86 +122,6 @@ public final class TranslationUtil {
      */
     public static Map<String, String> findGlossaryHits(Map<String, String> glossary, String text, int max) {
         return new GlossaryIndex(glossary).hits(text, max);
-    }
-
-    /**
-     * 预排序、预转小写的术语索引，用于快速检索（支持数千词条，无需正则）。
-     * 长词条优先命中；仅当较短词条出现在所有已命中长词条覆盖范围之外时才会被报告
-     * （例如命中 "Crit Damage" 时会屏蔽其内部的 "Damage"）。
-     */
-    public static final class GlossaryIndex {
-        private final String[] keys;      // 原始键名，按长度降序排列
-        private final String[] lower;     // 小写化后的键名
-        private final String[] values;
-        private final Map<String, String> exact; // 精确（区分大小写）的 键 -> 值 映射
-
-        public GlossaryIndex(Map<String, String> glossary) {
-            List<Map.Entry<String, String>> entries = new ArrayList<>();
-            Map<String, String> ex = new java.util.HashMap<>();
-            if (glossary != null) {
-                for (Map.Entry<String, String> e : glossary.entrySet()) {
-                    String k = e.getKey();
-                    if (k == null || e.getValue() == null || k.startsWith("_")) continue;
-                    String t = k.trim();
-                    if (t.length() < 2) continue;
-                    entries.add(new java.util.AbstractMap.SimpleEntry<>(t, e.getValue()));
-                    ex.put(t, e.getValue());
-                }
-            }
-            entries.sort((a, b) -> b.getKey().length() - a.getKey().length());
-            keys = new String[entries.size()];
-            lower = new String[entries.size()];
-            values = new String[entries.size()];
-            for (int i = 0; i < entries.size(); i++) {
-                keys[i] = entries.get(i).getKey();
-                lower[i] = keys[i].toLowerCase(java.util.Locale.ROOT);
-                values[i] = entries.get(i).getValue();
-            }
-            exact = ex;
-        }
-
-        public int size() { return keys.length; }
-
-        /** 精确且区分大小写的查询（用于完整物品名或捕获的变量值）。 */
-        public String exact(String term) {
-            return term == null ? null : exact.get(term.trim());
-        }
-
-        public Map<String, String> hits(String text, int max) {
-            Map<String, String> hits = new LinkedHashMap<>();
-            if (text == null || keys.length == 0) return hits;
-            String plain = stripColorCodes(text).toLowerCase(java.util.Locale.ROOT);
-            List<int[]> spans = new ArrayList<>();
-            for (int i = 0; i < keys.length && hits.size() < max; i++) {
-                String k = lower[i];
-                int from = 0;
-                while (true) {
-                    int at = plain.indexOf(k, from);
-                    if (at < 0) break;
-                    int end = at + k.length();
-                    boolean leftOk = at == 0 || !isAsciiLetter(plain.charAt(at - 1)) || !isAsciiLetter(k.charAt(0));
-                    boolean rightOk = end >= plain.length() || !isAsciiLetter(plain.charAt(end)) || !isAsciiLetter(k.charAt(k.length() - 1));
-                    if (leftOk && rightOk && !covered(spans, at, end)) {
-                        hits.put(keys[i], values[i]);
-                        spans.add(new int[]{at, end});
-                        break;
-                    }
-                    from = at + 1;
-                }
-            }
-            return hits;
-        }
-
-        private static boolean covered(List<int[]> spans, int start, int end) {
-            for (int[] s : spans) {
-                if (start >= s[0] && end <= s[1]) return true;
-            }
-            return false;
-        }
-
-        private static boolean isAsciiLetter(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-        }
     }
 
     public static String buildSystemPrompt(boolean isTooltip, String langName, String customPrompt,
@@ -302,5 +194,112 @@ public final class TranslationUtil {
             batch.append(i).append('|').append(lines.get(i)).append('\n');
         }
         return batch.toString();
+    }
+
+    private static Set<String> placeholderSet(String s) {
+        Set<String> out = new HashSet<>();
+        if (s == null) return out;
+        Matcher m = PLACEHOLDER.matcher(s);
+        while (m.find()) out.add(m.group(1));
+        return out;
+    }
+
+    /** 将数字替换为 {0}、{1}... 占位符后的文本模板。 */
+    public static final class Template {
+        public final String text;
+        public final List<String> numbers;
+
+        public Template(String text, List<String> numbers) {
+            this.text = text;
+            this.numbers = numbers;
+        }
+
+        public static Template raw(String text) {
+            return new Template(text, Collections.emptyList());
+        }
+
+        public boolean hasNumbers() {
+            return !numbers.isEmpty();
+        }
+    }
+
+    /**
+     * 预排序、预转小写的术语索引，用于快速检索（支持数千词条，无需正则）。
+     * 长词条优先命中；仅当较短词条出现在所有已命中长词条覆盖范围之外时才会被报告
+     * （例如命中 "Crit Damage" 时会屏蔽其内部的 "Damage"）。
+     */
+    public static final class GlossaryIndex {
+        private final String[] keys;      // 原始键名，按长度降序排列
+        private final String[] lower;     // 小写化后的键名
+        private final String[] values;
+        private final Map<String, String> exact; // 精确（区分大小写）的 键 -> 值 映射
+
+        public GlossaryIndex(Map<String, String> glossary) {
+            List<Map.Entry<String, String>> entries = new ArrayList<>();
+            Map<String, String> ex = new java.util.HashMap<>();
+            if (glossary != null) {
+                for (Map.Entry<String, String> e : glossary.entrySet()) {
+                    String k = e.getKey();
+                    if (k == null || e.getValue() == null || k.startsWith("_")) continue;
+                    String t = k.trim();
+                    if (t.length() < 2) continue;
+                    entries.add(new java.util.AbstractMap.SimpleEntry<>(t, e.getValue()));
+                    ex.put(t, e.getValue());
+                }
+            }
+            entries.sort((a, b) -> b.getKey().length() - a.getKey().length());
+            keys = new String[entries.size()];
+            lower = new String[entries.size()];
+            values = new String[entries.size()];
+            for (int i = 0; i < entries.size(); i++) {
+                keys[i] = entries.get(i).getKey();
+                lower[i] = keys[i].toLowerCase(java.util.Locale.ROOT);
+                values[i] = entries.get(i).getValue();
+            }
+            exact = ex;
+        }
+
+        /** 精确且区分大小写的查询（用于完整物品名或捕获的变量值）。 */
+        public String exact(String term) {
+            return term == null ? null : exact.get(term.trim());
+        }
+
+        public Map<String, String> hits(String text, int max) {
+            Map<String, String> hits = new LinkedHashMap<>();
+            if (text == null || keys.length == 0) return hits;
+            String plain = stripColorCodes(text).toLowerCase(java.util.Locale.ROOT);
+            List<int[]> spans = new ArrayList<>();
+            for (int i = 0; i < keys.length && hits.size() < max; i++) {
+                String k = lower[i];
+                int from = 0;
+                while (true) {
+                    int at = plain.indexOf(k, from);
+                    if (at < 0) break;
+                    int end = at + k.length();
+                    boolean leftOk = at == 0 || !isAsciiLetter(plain.charAt(at - 1)) || !isAsciiLetter(k.charAt(0));
+                    boolean rightOk = end >= plain.length() || !isAsciiLetter(plain.charAt(end)) || !isAsciiLetter(k.charAt(k.length() - 1));
+                    if (leftOk && rightOk && !covered(spans, at, end)) {
+                        hits.put(keys[i], values[i]);
+                        spans.add(new int[]{at, end});
+                        break;
+                    }
+                    from = at + 1;
+                }
+            }
+            return hits;
+        }
+
+        public int size() { return keys.length; }
+
+        private static boolean isAsciiLetter(char c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        }
+
+        private static boolean covered(List<int[]> spans, int start, int end) {
+            for (int[] s : spans) {
+                if (start >= s[0] && end <= s[1]) return true;
+            }
+            return false;
+        }
     }
 }

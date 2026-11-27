@@ -20,12 +20,32 @@ import java.util.List;
  * 启动时在后台异步加载；未就绪前所有查询均直接未命中。文件发生变更时会自动重新读取。
  */
 public final class PhraseBook {
-
     private static final File FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_phrasebook.json");
     private static volatile PhraseMatcher matcher = null;
     private static volatile long loadedModified = -1L;
     private static volatile boolean loading = false;
     private static volatile long lastCheck = 0L;
+
+    private static final java.util.regex.Pattern VALUE_CORE =
+            java.util.regex.Pattern.compile("^([^A-Za-z]*?)([A-Za-z](?:[A-Za-z' -]*[A-Za-z])?)([^A-Za-z]*)$");
+
+    private static final java.util.Map<String, String> SUFFIXES = java.util.Map.ofEntries(
+            java.util.Map.entry("Fortune", "时运"), java.util.Map.entry("Collection", "收集"), java.util.Map.entry("Skill", "技能"),
+            java.util.Map.entry("Recipe", "配方"), java.util.Map.entry("Recipes", "配方"), java.util.Map.entry("Crop", "作物"),
+            java.util.Map.entry("Minion", "小人"), java.util.Map.entry("Shard", "碎片"), java.util.Map.entry("Potion", "药水"),
+            java.util.Map.entry("Enchantment", "附魔"), java.util.Map.entry("Essence", "精粹"), java.util.Map.entry("Experience", "经验"),
+            java.util.Map.entry("Level", "等级"), java.util.Map.entry("Milestone", "里程碑"), java.util.Map.entry("Pet", "宠物"),
+            java.util.Map.entry("Barn Skin", "谷仓皮肤"), java.util.Map.entry("Skin", "皮肤"), java.util.Map.entry("Dye", "染料"),
+            java.util.Map.entry("Sack", "收纳袋"), java.util.Map.entry("Upgrade Stone", "升级石"), java.util.Map.entry("Mobs", "生物"),
+            java.util.Map.entry("Pests", "害虫"), java.util.Map.entry("Effects", "效果"), java.util.Map.entry("Trade", "交易"),
+            java.util.Map.entry("Pest", "害虫"), java.util.Map.entry("Widget", "组件"), java.util.Map.entry("Quest", "任务"));
+    private static final java.util.regex.Pattern SUFFIXED = java.util.regex.Pattern.compile(
+            "^(.+?) (Fortune|Collection|Skill|Recipes?|Crop|Minion|Shard|Potion|Enchantment|Essence|Experience|Level|Milestone|Pet|Barn Skin|Skin|Dye|Sack|Upgrade Stone|Mobs|Pests?|Effects|Trade|Widget|Quest)$");
+    private static final java.util.Map<String, String> PREFIXES = java.util.Map.of("Enchanted", "附魔", "Tier", "阶级 ", "Requires", "需要");
+    private static final java.util.regex.Pattern PREFIXED = java.util.regex.Pattern.compile("^(Enchanted) (.+)$");
+
+    private static final java.util.regex.Pattern LEVELLED = java.util.regex.Pattern.compile("^\\[Lvl ?(\\d+)\\] (.+)$");
+    private static final java.util.regex.Pattern TIERED = java.util.regex.Pattern.compile("^(.*[A-Za-z].*?) ([IVXLCDM]+|\\d+)$");
 
     private PhraseBook() {}
 
@@ -41,6 +61,32 @@ public final class PhraseBook {
         }, "NPCTranslator-PhraseBook");
         t.setDaemon(true);
         t.start();
+    }
+
+    public static boolean isReady() {
+        return current() != null;
+    }
+
+    /** 输入带 § 格式码的英文行，返回带 § 格式码的中文行，未命中返回 null。 */
+    public static String translate(String formatted) {
+        PhraseMatcher m = current();
+        return m == null ? null : TermFixes.apply(m.translate(formatted));
+    }
+
+    /** 参见 {@link PhraseMatcher#translateLines}；尚未加载时返回全 null 数组。 */
+    public static String[] translateLines(List<String> formattedLines) {
+        PhraseMatcher m = current();
+        if (m == null) return new String[formattedLines.size()];
+        String[] out = m.translateLines(formattedLines, 6);
+        for (int i = 0; i < out.length; i++) {
+            if (out[i] != null && out[i] != PhraseMatcher.MERGED) out[i] = TermFixes.apply(out[i]);
+        }
+        return out;
+    }
+
+    public static int size() {
+        PhraseMatcher m = current();
+        return m == null ? 0 : m.size();
     }
 
     private static void load() {
@@ -85,26 +131,29 @@ public final class PhraseBook {
         System.out.println("[NPCTranslator] Phrasebook loaded: " + m.size() + " entries in " + (System.currentTimeMillis() - t0) + " ms");
     }
 
-    private static final java.util.regex.Pattern VALUE_CORE =
-            java.util.regex.Pattern.compile("^([^A-Za-z]*?)([A-Za-z](?:[A-Za-z' -]*[A-Za-z])?)([^A-Za-z]*)$");
+    private static void readEntries(Reader r, List<String[]> into) {
+        JsonElement root = JsonParser.parseReader(r);
+        JsonArray arr = root.isJsonArray() ? root.getAsJsonArray()
+                : root.getAsJsonObject().getAsJsonArray("entries");
+        if (arr == null) return;
+        for (JsonElement el : arr) {
+            if (!el.isJsonObject()) continue;
+            JsonObject o = el.getAsJsonObject();
+            if (!o.has("en") || !o.has("zh")) continue;
+            into.add(new String[]{o.get("en").getAsString(), o.get("zh").getAsString()});
+        }
+    }
 
-    private static final java.util.Map<String, String> SUFFIXES = java.util.Map.ofEntries(
-            java.util.Map.entry("Fortune", "时运"), java.util.Map.entry("Collection", "收集"), java.util.Map.entry("Skill", "技能"),
-            java.util.Map.entry("Recipe", "配方"), java.util.Map.entry("Recipes", "配方"), java.util.Map.entry("Crop", "作物"),
-            java.util.Map.entry("Minion", "小人"), java.util.Map.entry("Shard", "碎片"), java.util.Map.entry("Potion", "药水"),
-            java.util.Map.entry("Enchantment", "附魔"), java.util.Map.entry("Essence", "精粹"), java.util.Map.entry("Experience", "经验"),
-            java.util.Map.entry("Level", "等级"), java.util.Map.entry("Milestone", "里程碑"), java.util.Map.entry("Pet", "宠物"),
-            java.util.Map.entry("Barn Skin", "谷仓皮肤"), java.util.Map.entry("Skin", "皮肤"), java.util.Map.entry("Dye", "染料"),
-            java.util.Map.entry("Sack", "收纳袋"), java.util.Map.entry("Upgrade Stone", "升级石"), java.util.Map.entry("Mobs", "生物"),
-            java.util.Map.entry("Pests", "害虫"), java.util.Map.entry("Effects", "效果"), java.util.Map.entry("Trade", "交易"),
-            java.util.Map.entry("Pest", "害虫"), java.util.Map.entry("Widget", "组件"), java.util.Map.entry("Quest", "任务"));
-    private static final java.util.regex.Pattern SUFFIXED = java.util.regex.Pattern.compile(
-            "^(.+?) (Fortune|Collection|Skill|Recipes?|Crop|Minion|Shard|Potion|Enchantment|Essence|Experience|Level|Milestone|Pet|Barn Skin|Skin|Dye|Sack|Upgrade Stone|Mobs|Pests?|Effects|Trade|Widget|Quest)$");
-    private static final java.util.Map<String, String> PREFIXES = java.util.Map.of("Enchanted", "附魔", "Tier", "阶级 ", "Requires", "需要");
-    private static final java.util.regex.Pattern PREFIXED = java.util.regex.Pattern.compile("^(Enchanted) (.+)$");
-
-    private static final java.util.regex.Pattern LEVELLED = java.util.regex.Pattern.compile("^\\[Lvl ?(\\d+)\\] (.+)$");
-    private static final java.util.regex.Pattern TIERED = java.util.regex.Pattern.compile("^(.*[A-Za-z].*?) ([IVXLCDM]+|\\d+)$");
+    /** 当前匹配器；尚未加载完成时返回 null。最多每 5 秒检查一次文件修改时间。 */
+    private static PhraseMatcher current() {
+        long now = System.currentTimeMillis();
+        if (now - lastCheck > 5000) {
+            lastCheck = now;
+            long mod = FILE.exists() ? FILE.lastModified() : 0L;
+            if (mod != loadedModified && !loading) loadAsync();
+        }
+        return matcher;
+    }
 
     /** "Trade"、"Crop"、"Widget"：单独出现或紧跟在名称之后的后缀词。 */
     static String suffixWord(String w) {
@@ -145,55 +194,5 @@ public final class PhraseBook {
             if (!rest.equals(pfx.group(2)) && !rest.matches(".*[A-Za-z]{3,}.*")) return PREFIXES.get(pfx.group(1)) + rest;
         }
         return v;
-    }
-
-    private static void readEntries(Reader r, List<String[]> into) {
-        JsonElement root = JsonParser.parseReader(r);
-        JsonArray arr = root.isJsonArray() ? root.getAsJsonArray()
-                : root.getAsJsonObject().getAsJsonArray("entries");
-        if (arr == null) return;
-        for (JsonElement el : arr) {
-            if (!el.isJsonObject()) continue;
-            JsonObject o = el.getAsJsonObject();
-            if (!o.has("en") || !o.has("zh")) continue;
-            into.add(new String[]{o.get("en").getAsString(), o.get("zh").getAsString()});
-        }
-    }
-
-    /** 当前匹配器；尚未加载完成时返回 null。最多每 5 秒检查一次文件修改时间。 */
-    private static PhraseMatcher current() {
-        long now = System.currentTimeMillis();
-        if (now - lastCheck > 5000) {
-            lastCheck = now;
-            long mod = FILE.exists() ? FILE.lastModified() : 0L;
-            if (mod != loadedModified && !loading) loadAsync();
-        }
-        return matcher;
-    }
-
-    public static boolean isReady() {
-        return current() != null;
-    }
-
-    public static int size() {
-        PhraseMatcher m = current();
-        return m == null ? 0 : m.size();
-    }
-
-    /** 输入带 § 格式码的英文行，返回带 § 格式码的中文行，未命中返回 null。 */
-    public static String translate(String formatted) {
-        PhraseMatcher m = current();
-        return m == null ? null : TermFixes.apply(m.translate(formatted));
-    }
-
-    /** 参见 {@link PhraseMatcher#translateLines}；尚未加载时返回全 null 数组。 */
-    public static String[] translateLines(List<String> formattedLines) {
-        PhraseMatcher m = current();
-        if (m == null) return new String[formattedLines.size()];
-        String[] out = m.translateLines(formattedLines, 6);
-        for (int i = 0; i < out.length; i++) {
-            if (out[i] != null && out[i] != PhraseMatcher.MERGED) out[i] = TermFixes.apply(out[i]);
-        }
-        return out;
     }
 }

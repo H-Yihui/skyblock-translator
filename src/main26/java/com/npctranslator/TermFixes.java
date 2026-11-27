@@ -25,7 +25,6 @@ import java.util.regex.Pattern;
  * </ul>
  */
 public final class TermFixes {
-
     private static final String RESOURCE = "/assets/hypixel-npc-and-items-translate/defaults/npc_translator_fixes.json";
     private static final Pattern CJK = Pattern.compile("[\\u4e00-\\u9fff]");
     private static final String QUALITY = "粗糙|有瑕|精细|无瑕|完美";
@@ -35,8 +34,10 @@ public final class TermFixes {
     private static Map<String, String> output = Collections.emptyMap();
     private static Pattern withGem, word, qualitySpace;
     private static final Map<String, String> CACHE = new ConcurrentHashMap<>();
+
     /** 应用于所有已翻译行的固定用词规范。 */
     private static final Map<String, String> ZH_REPLACE = new java.util.LinkedHashMap<>(Map.of());
+
     static {
         ZH_REPLACE.put("地下墓穴", "地牢"); // 统一用词：Catacombs，包含已保存的旧译文
         ZH_REPLACE.put("水晶残核", "水晶洞窟"); // Crystal Hollows；“残核”是与 Crystal Nucleus 混淆的旧译
@@ -44,6 +45,33 @@ public final class TermFixes {
     }
 
     private TermFixes() {}
+
+    /** 术语表修正项，覆盖内置术语表中的对应词条。 */
+    public static Map<String, String> glossary() {
+        load();
+        return glossary;
+    }
+
+    /** 替换已翻译行中残留的英文专有名词；不含中文的文本保持原样返回。 */
+    public static String apply(String translated) {
+        if (translated == null || translated.isEmpty()) return translated;
+        load();
+        if (!CJK.matcher(translated).find()) return translated;
+        String cached = CACHE.get(translated);
+        if (cached != null) return cached;
+        String out = translated;
+        for (Map.Entry<String, String> r : ZH_REPLACE.entrySet()) {
+            if (out.contains(r.getKey())) out = out.replace(r.getKey(), r.getValue());
+        }
+        if (word != null && word.matcher(out).find()) {
+            out = replace(withGem, out);
+            out = replace(word, out);
+            out = qualitySpace.matcher(out).replaceAll("$1$2$3");
+        }
+        if (CACHE.size() > 5000) CACHE.clear();
+        CACHE.put(translated, out);
+        return out;
+    }
 
     private static synchronized void load() {
         if (loaded) return;
@@ -87,33 +115,6 @@ public final class TermFixes {
             if (e.getKey().startsWith("_") || !e.getValue().isJsonPrimitive()) continue;
             into.put(e.getKey(), e.getValue().getAsString());
         }
-    }
-
-    /** 术语表修正项，覆盖内置术语表中的对应词条。 */
-    public static Map<String, String> glossary() {
-        load();
-        return glossary;
-    }
-
-    /** 替换已翻译行中残留的英文专有名词；不含中文的文本保持原样返回。 */
-    public static String apply(String translated) {
-        if (translated == null || translated.isEmpty()) return translated;
-        load();
-        if (!CJK.matcher(translated).find()) return translated;
-        String cached = CACHE.get(translated);
-        if (cached != null) return cached;
-        String out = translated;
-        for (Map.Entry<String, String> r : ZH_REPLACE.entrySet()) {
-            if (out.contains(r.getKey())) out = out.replace(r.getKey(), r.getValue());
-        }
-        if (word != null && word.matcher(out).find()) {
-            out = replace(withGem, out);
-            out = replace(word, out);
-            out = qualitySpace.matcher(out).replaceAll("$1$2$3");
-        }
-        if (CACHE.size() > 5000) CACHE.clear();
-        CACHE.put(translated, out);
-        return out;
     }
 
     private static String replace(Pattern p, String s) {

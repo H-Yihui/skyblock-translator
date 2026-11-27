@@ -24,35 +24,41 @@ public abstract class TabListMixin {
     private void npctranslator$collectHeader(Component original, CallbackInfo ci) {
         TextCollector.record(TextCollector.TAB, "页眉", original);
     }
+
     @Inject(method = "setFooter", at = @At("HEAD"), require = 1)
     private void npctranslator$collectFooter(Component original, CallbackInfo ci) {
         TextCollector.record(TextCollector.TAB, "页脚", original);
     }
+
     @Inject(method = "getNameForDisplay", at = @At("RETURN"), require = 1)
     private void npctranslator$collectEntry(PlayerInfo info, CallbackInfoReturnable<Component> cir) {
         if (npctranslator$isInfo(info)) TextCollector.record(TextCollector.TAB, "列表", cir.getReturnValue());
     }
-    private static boolean npctranslator$isInfo(PlayerInfo info) {
-        try {
-            if (info == null || info.getTabListDisplayName() == null) return false;
-            UUID id = info.getProfile().id();
-            return id != null && id.version() != 4;
-        } catch (Throwable ignored) { return false; }
-    }
+
     @Redirect(method = "extractRenderState", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;getNameForDisplay(Lnet/minecraft/client/multiplayer/PlayerInfo;)Lnet/minecraft/network/chat/Component;"), require = 1)
     private Component npctranslator$displayEntry(PlayerTabOverlay overlay, PlayerInfo info) {
         Component original = overlay.getNameForDisplay(info);
         return npctranslator$isInfo(info) ? HudTranslator.tabText(original) : original;
     }
+
     @Redirect(method = "extractRenderState", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;header:Lnet/minecraft/network/chat/Component;", opcode = 180), require = 1)
     private Component npctranslator$displayHeader(PlayerTabOverlay overlay) {
         return HudTranslator.tabText(header);
     }
+
     @Redirect(method = "extractRenderState", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;footer:Lnet/minecraft/network/chat/Component;", opcode = 180), require = 1)
     private Component npctranslator$displayFooter(PlayerTabOverlay overlay) {
         return HudTranslator.tabText(footer);
+    }
+
+    private static boolean npctranslator$isInfo(PlayerInfo info) {
+        try {
+            if (info == null || info.getTabListDisplayName() == null) return false;
+            UUID id = info.getProfile().id();
+            return id != null && id.version() != 4;
+        } catch (Throwable ignored) { return false; }
     }
 }

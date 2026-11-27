@@ -26,20 +26,13 @@ import java.util.regex.Pattern;
  * 中文增强版：进服时查一次 GitHub 上的最新正式版，有新版本就在聊天栏提示（可在设置里关闭）。
  */
 public final class UpdateChecker {
-
     public static final String REPO = "starlightgl/skyblock-zh-translator";
     public static final String MOD_ID = "hypixel-npc-and-items-translate";
     private static volatile boolean checked = false;
 
-    private UpdateChecker() {}
+    private static final Pattern NUM = Pattern.compile("\\d+");
 
-    /** 返回当前运行 jar 的版本号（去除 "+mc26.x" 构建后缀），例如 "1.5.1-zh.2"。 */
-    public static String currentVersion() {
-        return FabricLoader.getInstance().getModContainer(MOD_ID)
-                .map(c -> c.getMetadata().getVersion().getFriendlyString())
-                .orElse("")
-                .replaceFirst("\\+.*$", "");
-    }
+    private UpdateChecker() {}
 
     public static void onJoin(Minecraft client) {
         ModConfig c = ModConfig.INSTANCE;
@@ -77,7 +70,13 @@ public final class UpdateChecker {
         });
     }
 
-    private static final Pattern NUM = Pattern.compile("\\d+");
+    /** 返回当前运行 jar 的版本号（去除 "+mc26.x" 构建后缀），例如 "1.5.1-zh.2"。 */
+    public static String currentVersion() {
+        return FabricLoader.getInstance().getModContainer(MOD_ID)
+                .map(c -> c.getMetadata().getVersion().getFriendlyString())
+                .orElse("")
+                .replaceFirst("\\+.*$", "");
+    }
 
     /** 逐段比较 "1.5.1-zh.2" 风格的版本号；带有 "-beta"/"-pre"/"-rc" 后缀的版本视为旧于正式版。 */
     static int compare(String a, String b) {

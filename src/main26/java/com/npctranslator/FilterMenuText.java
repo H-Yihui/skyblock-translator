@@ -8,38 +8,13 @@ import java.util.regex.*;
 
 /** 仅处理已知的循环切换菜单提示框；物品名称和描述仍走常规匹配路径。 */
 public final class FilterMenuText {
-    private FilterMenuText() {}
     private static final Pattern CODE = Pattern.compile("(?i)§[0-9a-fk-or]");
     private static final Pattern COUNT = Pattern.compile("And ([0-9][0-9,]*) more options");
     private static final Pattern PREFIX = Pattern.compile("^((?:(?i:§[0-9a-fk-or])|\\s|▶)*)(.*?)(\\s*)$");
     private static final JsonArray GROUPS = load();
-    private static JsonArray load() {
-        try (var stream = FilterMenuText.class.getResourceAsStream(
-                "/assets/hypixel-npc-and-items-translate/defaults/filter_menu_text.json")) {
-            if (stream == null) return new JsonArray();
-            return JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonArray();
-        } catch (Exception e) { return new JsonArray(); }
-    }
-    private static String plain(String s) { return CODE.matcher(s).replaceAll("").trim(); }
-    private static String key(String s) { return plain(s).replaceFirst("^▶\\s*", ""); }
-    private static String line(String s, JsonObject options) {
-        String k = key(s);
-        if (options.has(k)) {
-            Matcher m = PREFIX.matcher(s);
-            if (!m.matches()) return null;
-            // 保留原有的缩进、前缀标记、颜色码以及末尾的重置代码。
-            String suffix = "";
-            Matcher tail = Pattern.compile("((?:(?i:§[0-9a-fk-or]))+)$").matcher(s.stripTrailing());
-            if (tail.find()) suffix = tail.group(1);
-            return m.group(1) + options.get(k).getAsString() + suffix + m.group(3);
-        }
-        Matcher count = COUNT.matcher(plain(s));
-        if (count.matches()) {
-            Matcher m = PREFIX.matcher(s);
-            return m.matches() ? m.group(1) + "另有 " + count.group(1) + " 个选项" : null;
-        }
-        return null;
-    }
+
+    private FilterMenuText() {}
+
     public static String[] overrides(List<String> lines) {
         if (lines.size() < 3) return null;
         String title = plain(lines.get(0));
@@ -63,6 +38,7 @@ public final class FilterMenuText {
         for (int i = 1; i < lines.size(); i++) out[i] = line(lines.get(i), options);
         return out;
     }
+
     /** 已知选项行作为分段屏障：整句模板不得跨过它们合并相邻行。 */
     public static String[] translateLines(List<String> lines, String[] overrides) {
         if (overrides == null) return PhraseBook.translateLines(lines);
@@ -79,5 +55,36 @@ public final class FilterMenuText {
             i = end;
         }
         return out;
+    }
+
+    private static String line(String s, JsonObject options) {
+        String k = key(s);
+        if (options.has(k)) {
+            Matcher m = PREFIX.matcher(s);
+            if (!m.matches()) return null;
+            // 保留原有的缩进、前缀标记、颜色码以及末尾的重置代码。
+            String suffix = "";
+            Matcher tail = Pattern.compile("((?:(?i:§[0-9a-fk-or]))+)$").matcher(s.stripTrailing());
+            if (tail.find()) suffix = tail.group(1);
+            return m.group(1) + options.get(k).getAsString() + suffix + m.group(3);
+        }
+        Matcher count = COUNT.matcher(plain(s));
+        if (count.matches()) {
+            Matcher m = PREFIX.matcher(s);
+            return m.matches() ? m.group(1) + "另有 " + count.group(1) + " 个选项" : null;
+        }
+        return null;
+    }
+
+    private static String key(String s) { return plain(s).replaceFirst("^▶\\s*", ""); }
+
+    private static String plain(String s) { return CODE.matcher(s).replaceAll("").trim(); }
+
+    private static JsonArray load() {
+        try (var stream = FilterMenuText.class.getResourceAsStream(
+                "/assets/hypixel-npc-and-items-translate/defaults/filter_menu_text.json")) {
+            if (stream == null) return new JsonArray();
+            return JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonArray();
+        } catch (Exception e) { return new JsonArray(); }
     }
 }

@@ -13,7 +13,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 
 public class ChatBubbleManager {
-
     private static final Map<String, List<ChatBubble>> BUBBLES_BY_SPEAKER = new ConcurrentHashMap<>();
     private static final Map<String, ChatBubble> BUBBLES_BY_MSG_ID = new ConcurrentHashMap<>();
     private static final Pattern STRIP_COLOR_PATTERN = Pattern.compile("(?i)§[0-9a-fk-or]");
@@ -147,15 +146,15 @@ public class ChatBubbleManager {
         }
     }
 
+    public static String stripColor(String str) {
+        if (str == null) return "";
+        return STRIP_COLOR_PATTERN.matcher(str).replaceAll("");
+    }
+
     private static boolean matchesSpeaker(String name, String speaker) {
         if (name == null || name.isEmpty() || speaker == null || speaker.isEmpty()) return false;
         String s1 = name.toLowerCase().trim();
         String s2 = speaker.toLowerCase().trim();
         return s1.equals(s2) || s1.contains(s2) || s2.contains(s1);
-    }
-
-    public static String stripColor(String str) {
-        if (str == null) return "";
-        return STRIP_COLOR_PATTERN.matcher(str).replaceAll("");
     }
 }

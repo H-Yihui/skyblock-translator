@@ -13,6 +13,7 @@ public final class ShardTooltipTranslator {
     private static final Set<String> NAMES = new HashSet<>();
     private static final ShardPhraseMatcher MATCHER;
     private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();
+
     static {
         List<String[]> entries = new ArrayList<>();
         try (InputStream in = ShardTooltipTranslator.class.getResourceAsStream(
@@ -33,22 +34,16 @@ public final class ShardTooltipTranslator {
         }
         MATCHER = new ShardPhraseMatcher(entries, true);
     }
+
     private ShardTooltipTranslator() {}
-    public static boolean isShard(List<String> lines) {
-        return !lines.isEmpty() && isShardName(lines.get(0));
-    }
-    public static boolean isShardName(String name) {
-        return NAMES.contains(PhraseMatcher.normalize(name));
-    }
-    static String cacheText(String name, String visibleText) {
-        return isShardName(name) ? visibleText : TranslationUtil.normalize(visibleText).text;
-    }
+
     /** 在现有物品缓存中保留碎片的数字等级；其他物品保持原有缓存键。 */
     public static TranslationUtil.Template cacheTemplate(String visibleText) {
         int end = visibleText.indexOf('\n');
         String name = end < 0 ? visibleText : visibleText.substring(0, end);
         return isShardName(name) ? TranslationUtil.Template.raw(visibleText) : TranslationUtil.normalize(visibleText);
     }
+
     public static String[] translateLines(List<String> lines) {
         if (!isShard(lines)) return new String[lines.size()];
         // 较长的碎片效果属于同一段落，仍以空行和字段标签作为分隔；此行数上限不适用于普通物品翻译。
@@ -79,5 +74,17 @@ public final class ShardTooltipTranslator {
             i=end-1;
         }
         return out;
+    }
+
+    public static boolean isShard(List<String> lines) {
+        return !lines.isEmpty() && isShardName(lines.get(0));
+    }
+
+    public static boolean isShardName(String name) {
+        return NAMES.contains(PhraseMatcher.normalize(name));
+    }
+
+    static String cacheText(String name, String visibleText) {
+        return isShardName(name) ? visibleText : TranslationUtil.normalize(visibleText).text;
     }
 }

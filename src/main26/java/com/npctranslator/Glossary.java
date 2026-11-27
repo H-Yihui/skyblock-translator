@@ -23,13 +23,14 @@ import java.util.Map;
  * 因此无需重启游戏即可生效。
  */
 public final class Glossary {
-
     private static final File FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_glossary.json");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     private static volatile Map<String, String> terms = Collections.emptyMap();
     private static volatile TranslationUtil.GlossaryIndex index = new TranslationUtil.GlossaryIndex(Collections.emptyMap());
     private static volatile long loadedModified = -1L;
+
+    private static Map<String, String> builtIn;
 
     private Glossary() {}
 
@@ -43,6 +44,22 @@ public final class Glossary {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    /** 清空内置数据缓存，以便按当前翻译来源重新构建。 */
+    public static synchronized void invalidate() {
+        builtIn = null;
+        loadedModified = Long.MIN_VALUE;
+    }
+
+    /** 用于快速匹配的预构建索引（文件变更时自动重建）。 */
+    public static TranslationUtil.GlossaryIndex index() {
+        get();
+        return index;
+    }
+
+    public static int size() {
+        return get().size();
     }
 
     /** 当前术语表；若磁盘文件有修改则重新加载。 */
@@ -77,8 +94,6 @@ public final class Glossary {
         loadedModified = mod;
     }
 
-    private static Map<String, String> builtIn;
-
     /** Jar 包内置的术语表（defaults/npc_translator_glossary.json）；配置文件可覆盖其中的条目。 */
     private static synchronized Map<String, String> builtIn() {
         if (builtIn != null) return builtIn;
@@ -101,21 +116,5 @@ public final class Glossary {
         m.putAll(TableNames.all()); // 校对表优先
         builtIn = Collections.unmodifiableMap(m);
         return builtIn;
-    }
-
-    /** 清空内置数据缓存，以便按当前翻译来源重新构建。 */
-    public static synchronized void invalidate() {
-        builtIn = null;
-        loadedModified = Long.MIN_VALUE;
-    }
-
-    /** 用于快速匹配的预构建索引（文件变更时自动重建）。 */
-    public static TranslationUtil.GlossaryIndex index() {
-        get();
-        return index;
-    }
-
-    public static int size() {
-        return get().size();
     }
 }

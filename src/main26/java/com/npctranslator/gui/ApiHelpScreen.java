@@ -10,7 +10,6 @@ import net.minecraft.network.chat.Component;
 
 @Environment(EnvType.CLIENT)
 public class ApiHelpScreen extends Screen {
-
     private final Screen parent;
 
     public ApiHelpScreen(Screen parent) {
@@ -47,18 +46,6 @@ public class ApiHelpScreen extends Screen {
         }).bounds(x, startY + padding * presets.length + 10, buttonWidth, buttonHeight).build());
     }
 
-    /** 打开网页；Minecraft 26.2 与 26.3 的内置辅助方法不同，因此在运行时反射查找。 */
-    private static void openLink(String url) {
-        try {
-            Object platform = Class.forName("net.minecraft.util.Util").getMethod("getPlatform").invoke(null);
-            platform.getClass().getMethod("openUri", String.class).invoke(platform, url);
-            return;
-        } catch (Throwable ignored) {}
-        try {
-            java.awt.Desktop.getDesktop().browse(new java.net.URI(url));
-        } catch (Throwable ignored) {}
-    }
-
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         context.centeredText(this.font, this.title, this.width / 2, this.height / 2 - 90, 0xFFFFFFFF);
@@ -75,5 +62,17 @@ public class ApiHelpScreen extends Screen {
         }
 
         super.extractRenderState(context, mouseX, mouseY, delta);
+    }
+
+    /** 打开网页；Minecraft 26.2 与 26.3 的内置辅助方法不同，因此在运行时反射查找。 */
+    private static void openLink(String url) {
+        try {
+            Object platform = Class.forName("net.minecraft.util.Util").getMethod("getPlatform").invoke(null);
+            platform.getClass().getMethod("openUri", String.class).invoke(platform, url);
+            return;
+        } catch (Throwable ignored) {}
+        try {
+            java.awt.Desktop.getDesktop().browse(new java.net.URI(url));
+        } catch (Throwable ignored) {}
     }
 }

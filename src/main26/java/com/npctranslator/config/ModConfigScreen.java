@@ -14,7 +14,6 @@ import net.minecraft.network.chat.Component;
 
 @Environment(EnvType.CLIENT)
 public class ModConfigScreen {
-
     public static Screen create(Screen parent) {
         try {
             return buildScreen(parent);
@@ -263,6 +262,26 @@ public class ModConfigScreen {
             .build();
     }
 
+    private static LabelOption schedulerStatusLabel() {
+        TranslationEngine.Status[] previous = { null };
+        Component[] label = { Component.empty() };
+        // 标签在每次渲染时读取状态，不可变后端使其只读。
+        return LabelOption.createBuilder()
+                .state(StateManager.createImmutable(Component.empty()).xmap(ignored -> {
+                    TranslationEngine.Status status = TranslationEngine.INSTANCE.status();
+                    if (previous[0] != status) {
+                        previous[0] = status;
+                        Component mode = Component.translatable(status.mode() == TranslationEngine.ConcurrencyMode.AUTOMATIC
+                                ? "npctranslator.concurrency.automatic" : "npctranslator.concurrency.fixed");
+                        label[0] = Component.translatableWithFallback("npctranslator.scheduler.status",
+                                "Applied mode: %s | Current concurrency: %s / maximum %s | In flight: %s | Queued: %s",
+                                mode, status.concurrency(), status.maximum(), status.inFlight(), status.queued());
+                    }
+                    return label[0];
+                }, ignored -> Component.empty()))
+                .build();
+    }
+
     /** 聊天：自动翻译、仅 NPC、输入翻译语言与翻译按钮。 */
     private static ConfigCategory createChatCategory(ModConfig config) {
         return ConfigCategory.createBuilder()
@@ -491,25 +510,5 @@ public class ModConfigScreen {
                             .build())
                     .build())
             .build();
-    }
-
-    private static LabelOption schedulerStatusLabel() {
-        TranslationEngine.Status[] previous = { null };
-        Component[] label = { Component.empty() };
-        // 标签在每次渲染时读取状态，不可变后端使其只读。
-        return LabelOption.createBuilder()
-                .state(StateManager.createImmutable(Component.empty()).xmap(ignored -> {
-                    TranslationEngine.Status status = TranslationEngine.INSTANCE.status();
-                    if (previous[0] != status) {
-                        previous[0] = status;
-                        Component mode = Component.translatable(status.mode() == TranslationEngine.ConcurrencyMode.AUTOMATIC
-                                ? "npctranslator.concurrency.automatic" : "npctranslator.concurrency.fixed");
-                        label[0] = Component.translatableWithFallback("npctranslator.scheduler.status",
-                                "Applied mode: %s | Current concurrency: %s / maximum %s | In flight: %s | Queued: %s",
-                                mode, status.concurrency(), status.maximum(), status.inFlight(), status.queued());
-                    }
-                    return label[0];
-                }, ignored -> Component.empty()))
-                .build();
     }
 }

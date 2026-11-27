@@ -17,7 +17,6 @@ import java.util.Collection;
 import java.util.List;
 
 public class ChatBubbleRenderer {
-
     public static void render(GuiGraphicsExtractor context, Font font) {
         ModConfig config = ModConfig.INSTANCE;
         if (config == null || !config.enableChatBubbles) return;
@@ -160,6 +159,17 @@ public class ChatBubbleRenderer {
         }
     }
 
+    private static Camera getCamera(Minecraft client) {
+        if (client.gameRenderer == null) return null;
+        for (String mName : new String[]{"mainCamera", "getMainCamera"}) {
+            try {
+                java.lang.reflect.Method m = client.gameRenderer.getClass().getMethod(mName);
+                return (Camera) m.invoke(client.gameRenderer);
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
     private static void drawRoundedBubble(GuiGraphicsExtractor context, int x1, int y1, int x2, int y2, int bgColor, int borderColor) {
         // 中心主体填充
         context.fill(x1 + 3, y1, x2 - 3, y2, bgColor);
@@ -210,16 +220,5 @@ public class ChatBubbleRenderer {
         context.fill(screenX - 2, y2, screenX + 3, y2 + 1, bgColor);
         context.fill(screenX - 1, y2 + 1, screenX + 2, y2 + 2, bgColor);
         context.fill(screenX, y2 + 2, screenX + 1, y2 + 3, bgColor);
-    }
-
-    private static Camera getCamera(Minecraft client) {
-        if (client.gameRenderer == null) return null;
-        for (String mName : new String[]{"mainCamera", "getMainCamera"}) {
-            try {
-                java.lang.reflect.Method m = client.gameRenderer.getClass().getMethod(mName);
-                return (Camera) m.invoke(client.gameRenderer);
-            } catch (Exception ignored) {}
-        }
-        return null;
     }
 }

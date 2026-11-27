@@ -15,10 +15,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * 以确保其中的交互链接保持可用。
  */
 public final class BookText {
+    private static final Map<String, Component> CACHE = new ConcurrentHashMap<>();
 
     private BookText() {}
-
-    private static final Map<String, Component> CACHE = new ConcurrentHashMap<>();
 
     public static Component page(Component page) {
         if (page == null) return null;

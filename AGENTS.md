@@ -100,3 +100,14 @@ python tools/export_skyblockzh.py <SkyBlockZH根目录> <已存在的输出目�
 ## 注释规范
 
 - 写代码务必加上注释，且注释必须全部使用中文，仅保留专有名词、特定缩写和必要的技术术语。
+
+## 方法排列规范
+
+- 编写或重构类时，类成员按以下自顶向下顺序组织，不得因重排而改变业务逻辑、静态字段初始化依赖或静态代码块顺序：
+  1. 字段与常量（含 `static {}` 静态初始化块，保持原有相对顺序）
+  2. 构造方法
+  3. 入口方法与生命周期方法（如 `onInitializeClient`、`onInitialize`、`getModConfigScreenFactory`、`init`、`load`、`loadAsync`、`start`、`close`、`main` 等）
+  4. 对外公开方法（`public` API）
+  5. 包级私有 / `protected` / `private` 辅助方法，按调用方的**自顶向下（top-down）调用顺序**排列（调用方在前，被调用的辅助方法紧随其后或按首次被调用顺序依次排列）
+  6. 内部类 / 内部接口 / `enum` / `record`（置于类末尾或保持不破坏嵌套结构的固定分区）
+- 移动方法时必须连同其紧邻的 Javadoc、前置注释与注解一并整体移动，不得丢弃注释或修改方法体逻辑。

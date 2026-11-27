@@ -8,9 +8,6 @@ import java.util.regex.*;
 
 /** HUD 的本地翻译规则；未命中时返回 null，不读取 AI 词典，也不修改玩家资料。 */
 public final class HudText {
-    private HudText() {
-    }
-
     private static final Pattern CODES = Pattern.compile("§.");
     private static final Pattern LEGAL = Pattern.compile("(?i)§[0-9a-fk-or]");
     private static final Pattern NUMBER = Pattern.compile("\\{(\\d+)}");
@@ -22,28 +19,6 @@ public final class HudText {
     private static final Map<String, String> OBJECTIVES = new HashMap<>();
     private static final Map<String, String> BOSS_EVENTS = new HashMap<>();
     private static Pattern REGION_PATTERN = Pattern.compile("(?!)");
-
-    private static final class Rule {
-        Pattern pattern;
-        String zh;
-        List<Integer> numbers = new ArrayList<>();
-        int literal;
-
-        Rule(String en, String zh) {
-            this.zh = zh;
-            Matcher m = NUMBER.matcher(en);
-            StringBuilder b = new StringBuilder("^");
-            int last = 0;
-            while (m.find()) {
-                b.append(Pattern.quote(en.substring(last, m.start()))).append("([+-]?[0-9][0-9,.]*)");
-                numbers.add(Integer.valueOf(m.group(1)));
-                last = m.end();
-            }
-            b.append(Pattern.quote(en.substring(last))).append('$');
-            pattern = Pattern.compile(b.toString());
-            literal = NUMBER.matcher(en).replaceAll("").length();
-        }
-    }
 
     static {
         try (var in = HudText.class.getResourceAsStream(
@@ -82,144 +57,6 @@ public final class HudText {
         }
     }
 
-    private static void read(JsonObject root, String key, Map<String, String> out) {
-        for (var e : root.getAsJsonObject(key).entrySet()) {
-            out.put(e.getKey(), e.getValue().getAsString());
-        }
-    }
-
-    private static String plain(String s) {
-        return CODES.matcher(s).replaceAll("");
-    }
-
-    /** 只移除计分板中的非法格式码，保留合法颜色、图标和数字。 */
-    public static String cleanScoreboard(String s) {
-        return s.replaceAll("(?i)§[^0-9a-fk-or]", "");
-    }
-
-    /** 在纯文本上匹配，将命中区间映射回带格式的原文，以保留区间外的文本与样式。 */
-    private static final class View {
-        final String raw;
-        final String text;
-        final int[] positions;
-
-        View(String raw) {
-            this.raw = raw;
-            StringBuilder s = new StringBuilder();
-            int[] pos = new int[raw.length() + 1];
-            int n = 0;
-            for (int i = 0; i < raw.length(); i++) {
-                if (raw.charAt(i) == '§' && i + 1 < raw.length()) {
-                    i++;
-                    continue;
-                }
-                pos[n++] = i;
-                s.append(raw.charAt(i));
-            }
-            pos[n] = raw.length();
-            text = s.toString();
-            positions = Arrays.copyOf(pos, n + 1);
-        }
-
-        String replace(int a, int b, String zh) {
-            return raw.substring(0, positions[a]) + zh + raw.substring(b > a ? positions[b - 1] + 1 : positions[b]);
-        }
-
-        String part(int a, int b) {
-            return raw.substring(positions[a], b > a ? positions[b - 1] + 1 : positions[b]);
-        }
-
-        String style(int at) {
-            StringBuilder s = new StringBuilder();
-            Matcher m = LEGAL.matcher(raw.substring(0, positions[at]));
-            while (m.find()) {
-                s.append(m.group());
-            }
-            return s.toString();
-        }
-    }
-
-    private static String value(String text) {
-        String direct = VALUES.get(text);
-        if (direct != null) {
-            return direct;
-        }
-        Matcher tier = Pattern.compile("^(.*?)( [IVXLCDM]+)$").matcher(text);
-        if (tier.matches() && VALUES.containsKey(tier.group(1))) {
-            return VALUES.get(tier.group(1)) + tier.group(2);
-        }
-        return null;
-    }
-
-    private static String durations(String s) {
-        return s.replaceAll("(%(?:\\d+\\$)?s)d\\b", "$1 天")
-                .replaceAll("(%(?:\\d+\\$)?s)h\\b", "$1 小时")
-                .replaceAll("(%(?:\\d+\\$)?s)m\\b", "$1 分钟")
-                .replaceAll("(%(?:\\d+\\$)?s)s\\b", "$1 秒")
-                .replaceAll("(?<=\\d)\\s*days?\\b", " 天")
-                .replaceAll("(?<=\\d)\\s*hours?\\b", " 小时")
-                .replaceAll("(?<=\\d)\\s*Hours?\\b", " 小时")
-                .replaceAll("(?<=\\d)d\\b", " 天")
-                .replaceAll("(?<=\\d)h\\b", " 小时")
-                .replaceAll("(?<=\\d)m\\b", " 分钟")
-                .replaceAll("(?<=\\d)s\\b", " 秒")
-                .replace(" XP", " 经验");
-    }
-
-    private static String fieldValue(String s) {
-        String museum = ScopedNames.museum(s, false);
-        if (museum != null) {
-            return museum;
-        }
-        String v = value(s);
-        if (v != null) {
-            return v;
-        }
-        if (s.startsWith("in ")) {
-            return durations(s.substring(3)) + "后";
-        }
-        if (s.startsWith("for ")) {
-            return "持续 " + durations(s.substring(4));
-        }
-        if (s.endsWith(" left")) {
-            return "剩余 " + durations(s.substring(0, s.length() - 5));
-        }
-        return durations(s);
-    }
-
-    private static String regions(String raw) {
-        String museum = ScopedNames.museum(raw, true);
-        String out = museum == null ? raw : museum;
-        View v = new View(out);
-        Matcher m = REGION_PATTERN.matcher(v.text);
-        List<int[]> spans = new ArrayList<>();
-        List<String> translations = new ArrayList<>();
-        while (m.find()) {
-            spans.add(new int[]{m.start(1), m.end(1)});
-            translations.add(REGIONS.get(m.group(1)));
-        }
-        // 从右往左替换，避免改变尚未处理的匹配位置。
-        for (int i = spans.size() - 1; i >= 0; i--) {
-            int[] p = spans.get(i);
-            out = new View(out).replace(p[0], p[1], translations.get(i));
-        }
-        return out;
-    }
-
-    private static String replaceLiteral(String raw, String en, String zh) {
-        View v = new View(raw);
-        Matcher m = Pattern.compile("(?<![A-Za-z])" + Pattern.quote(en) + "(?![A-Za-z])").matcher(v.text);
-        List<int[]> spans = new ArrayList<>();
-        while (m.find()) {
-            spans.add(new int[]{m.start(), m.end()});
-        }
-        for (int i = spans.size() - 1; i >= 0; i--) {
-            int[] p = spans.get(i);
-            raw = new View(raw).replace(p[0], p[1], zh);
-        }
-        return raw;
-    }
-
     // Boss 栏：任务目标和限时活动。
     /** 保留 SkyBlock 在 Boss 栏附加的方向箭头和「(3/128)」进度。 */
     private static final Pattern BOSS_TAIL = Pattern.compile(
@@ -228,51 +65,7 @@ public final class HudText {
             "^(PASSIVE )?EVENT (.+?) (?:ACTIVE IN (.+?) |RUNNING )FOR (\\d+(?::\\d+)+)$",
             Pattern.CASE_INSENSITIVE);
 
-    private static String region(String upper) {
-        for (var e : REGIONS.entrySet()) {
-            if (e.getKey().equalsIgnoreCase(upper)) {
-                return e.getValue();
-            }
-        }
-        return null;
-    }
-
-    private static String bossEvent(String name) {
-        String zh = BOSS_EVENTS.get(name.toUpperCase(Locale.ROOT));
-        if (zh != null) {
-            return zh;
-        }
-        Matcher x = Pattern.compile("^(\\d+)X (.+)$").matcher(name);
-        if (x.matches()) {
-            String rest = BOSS_EVENTS.get(x.group(2).toUpperCase(Locale.ROOT));
-            if (rest != null) {
-                return x.group(1) + " 倍" + rest;
-            }
-        }
-        return null;
-    }
-
-    private static String rule(List<Rule> rules, View v, int a, int b) {
-        String text = v.text.substring(a, b);
-        for (Rule rule : rules) {
-            Matcher m = rule.pattern.matcher(text);
-            if (!m.matches()) {
-                continue;
-            }
-            Map<Integer, String> captured = new HashMap<>();
-            for (int n = 0; n < rule.numbers.size(); n++) {
-                captured.put(rule.numbers.get(n), v.part(a + m.start(n + 1), a + m.end(n + 1)));
-            }
-            Matcher p = NUMBER.matcher(rule.zh);
-            StringBuilder rendered = new StringBuilder();
-            while (p.find()) {
-                p.appendReplacement(rendered,
-                        Matcher.quoteReplacement(captured.getOrDefault(Integer.valueOf(p.group(1)), p.group())));
-            }
-            p.appendTail(rendered);
-            return rendered.toString();
-        }
-        return null;
+    private HudText() {
     }
 
     /** 仅匹配已知 Boss 栏句式，如「Objective: Find Kelly ⬉」和限时活动提示。 */
@@ -479,5 +272,212 @@ public final class HudText {
         return duration.equals(text)
                 ? null
                 : v.replace(v.text.indexOf(text), v.text.indexOf(text) + text.length(), duration);
+    }
+
+    /** 只移除计分板中的非法格式码，保留合法颜色、图标和数字。 */
+    public static String cleanScoreboard(String s) {
+        return s.replaceAll("(?i)§[^0-9a-fk-or]", "");
+    }
+
+    private static String bossEvent(String name) {
+        String zh = BOSS_EVENTS.get(name.toUpperCase(Locale.ROOT));
+        if (zh != null) {
+            return zh;
+        }
+        Matcher x = Pattern.compile("^(\\d+)X (.+)$").matcher(name);
+        if (x.matches()) {
+            String rest = BOSS_EVENTS.get(x.group(2).toUpperCase(Locale.ROOT));
+            if (rest != null) {
+                return x.group(1) + " 倍" + rest;
+            }
+        }
+        return null;
+    }
+
+    private static String region(String upper) {
+        for (var e : REGIONS.entrySet()) {
+            if (e.getKey().equalsIgnoreCase(upper)) {
+                return e.getValue();
+            }
+        }
+        return null;
+    }
+
+    private static String rule(List<Rule> rules, View v, int a, int b) {
+        String text = v.text.substring(a, b);
+        for (Rule rule : rules) {
+            Matcher m = rule.pattern.matcher(text);
+            if (!m.matches()) {
+                continue;
+            }
+            Map<Integer, String> captured = new HashMap<>();
+            for (int n = 0; n < rule.numbers.size(); n++) {
+                captured.put(rule.numbers.get(n), v.part(a + m.start(n + 1), a + m.end(n + 1)));
+            }
+            Matcher p = NUMBER.matcher(rule.zh);
+            StringBuilder rendered = new StringBuilder();
+            while (p.find()) {
+                p.appendReplacement(rendered,
+                        Matcher.quoteReplacement(captured.getOrDefault(Integer.valueOf(p.group(1)), p.group())));
+            }
+            p.appendTail(rendered);
+            return rendered.toString();
+        }
+        return null;
+    }
+
+    private static String regions(String raw) {
+        String museum = ScopedNames.museum(raw, true);
+        String out = museum == null ? raw : museum;
+        View v = new View(out);
+        Matcher m = REGION_PATTERN.matcher(v.text);
+        List<int[]> spans = new ArrayList<>();
+        List<String> translations = new ArrayList<>();
+        while (m.find()) {
+            spans.add(new int[]{m.start(1), m.end(1)});
+            translations.add(REGIONS.get(m.group(1)));
+        }
+        // 从右往左替换，避免改变尚未处理的匹配位置。
+        for (int i = spans.size() - 1; i >= 0; i--) {
+            int[] p = spans.get(i);
+            out = new View(out).replace(p[0], p[1], translations.get(i));
+        }
+        return out;
+    }
+
+    private static String replaceLiteral(String raw, String en, String zh) {
+        View v = new View(raw);
+        Matcher m = Pattern.compile("(?<![A-Za-z])" + Pattern.quote(en) + "(?![A-Za-z])").matcher(v.text);
+        List<int[]> spans = new ArrayList<>();
+        while (m.find()) {
+            spans.add(new int[]{m.start(), m.end()});
+        }
+        for (int i = spans.size() - 1; i >= 0; i--) {
+            int[] p = spans.get(i);
+            raw = new View(raw).replace(p[0], p[1], zh);
+        }
+        return raw;
+    }
+
+    private static String fieldValue(String s) {
+        String museum = ScopedNames.museum(s, false);
+        if (museum != null) {
+            return museum;
+        }
+        String v = value(s);
+        if (v != null) {
+            return v;
+        }
+        if (s.startsWith("in ")) {
+            return durations(s.substring(3)) + "后";
+        }
+        if (s.startsWith("for ")) {
+            return "持续 " + durations(s.substring(4));
+        }
+        if (s.endsWith(" left")) {
+            return "剩余 " + durations(s.substring(0, s.length() - 5));
+        }
+        return durations(s);
+    }
+
+    private static String value(String text) {
+        String direct = VALUES.get(text);
+        if (direct != null) {
+            return direct;
+        }
+        Matcher tier = Pattern.compile("^(.*?)( [IVXLCDM]+)$").matcher(text);
+        if (tier.matches() && VALUES.containsKey(tier.group(1))) {
+            return VALUES.get(tier.group(1)) + tier.group(2);
+        }
+        return null;
+    }
+
+    private static String durations(String s) {
+        return s.replaceAll("(%(?:\\d+\\$)?s)d\\b", "$1 天")
+                .replaceAll("(%(?:\\d+\\$)?s)h\\b", "$1 小时")
+                .replaceAll("(%(?:\\d+\\$)?s)m\\b", "$1 分钟")
+                .replaceAll("(%(?:\\d+\\$)?s)s\\b", "$1 秒")
+                .replaceAll("(?<=\\d)\\s*days?\\b", " 天")
+                .replaceAll("(?<=\\d)\\s*hours?\\b", " 小时")
+                .replaceAll("(?<=\\d)\\s*Hours?\\b", " 小时")
+                .replaceAll("(?<=\\d)d\\b", " 天")
+                .replaceAll("(?<=\\d)h\\b", " 小时")
+                .replaceAll("(?<=\\d)m\\b", " 分钟")
+                .replaceAll("(?<=\\d)s\\b", " 秒")
+                .replace(" XP", " 经验");
+    }
+
+    private static void read(JsonObject root, String key, Map<String, String> out) {
+        for (var e : root.getAsJsonObject(key).entrySet()) {
+            out.put(e.getKey(), e.getValue().getAsString());
+        }
+    }
+
+    private static String plain(String s) {
+        return CODES.matcher(s).replaceAll("");
+    }
+
+    private static final class Rule {
+        Pattern pattern;
+        String zh;
+        List<Integer> numbers = new ArrayList<>();
+        int literal;
+
+        Rule(String en, String zh) {
+            this.zh = zh;
+            Matcher m = NUMBER.matcher(en);
+            StringBuilder b = new StringBuilder("^");
+            int last = 0;
+            while (m.find()) {
+                b.append(Pattern.quote(en.substring(last, m.start()))).append("([+-]?[0-9][0-9,.]*)");
+                numbers.add(Integer.valueOf(m.group(1)));
+                last = m.end();
+            }
+            b.append(Pattern.quote(en.substring(last))).append('$');
+            pattern = Pattern.compile(b.toString());
+            literal = NUMBER.matcher(en).replaceAll("").length();
+        }
+    }
+
+    /** 在纯文本上匹配，将命中区间映射回带格式的原文，以保留区间外的文本与样式。 */
+    private static final class View {
+        final String raw;
+        final String text;
+        final int[] positions;
+
+        View(String raw) {
+            this.raw = raw;
+            StringBuilder s = new StringBuilder();
+            int[] pos = new int[raw.length() + 1];
+            int n = 0;
+            for (int i = 0; i < raw.length(); i++) {
+                if (raw.charAt(i) == '§' && i + 1 < raw.length()) {
+                    i++;
+                    continue;
+                }
+                pos[n++] = i;
+                s.append(raw.charAt(i));
+            }
+            pos[n] = raw.length();
+            text = s.toString();
+            positions = Arrays.copyOf(pos, n + 1);
+        }
+
+        String replace(int a, int b, String zh) {
+            return raw.substring(0, positions[a]) + zh + raw.substring(b > a ? positions[b - 1] + 1 : positions[b]);
+        }
+
+        String part(int a, int b) {
+            return raw.substring(positions[a], b > a ? positions[b - 1] + 1 : positions[b]);
+        }
+
+        String style(int at) {
+            StringBuilder s = new StringBuilder();
+            Matcher m = LEGAL.matcher(raw.substring(0, positions[at]));
+            while (m.find()) {
+                s.append(m.group());
+            }
+            return s.toString();
+        }
     }
 }

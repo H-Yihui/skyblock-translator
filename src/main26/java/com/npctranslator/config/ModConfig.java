@@ -10,11 +10,139 @@ import java.io.FileReader;
 import java.io.FileWriter;
 
 public class ModConfig {
-
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final File FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator.json");
-    
+
     public static ModConfig INSTANCE = new ModConfig();
+
+    public boolean hasSeenWelcomeScreen = false;
+
+    public boolean enabled = true;
+
+    /** 中文增强版：进服时检查 GitHub 上有没有新版本 */
+    public boolean checkUpdates = true;
+    public TranslationProvider chatTranslationProvider = TranslationProvider.CUSTOM;
+    public boolean enableGoogleItem = false;
+    public boolean enableGeminiItem = false;
+    public boolean enableGroqItem = false;
+    public boolean enableMistralItem = false;
+    public boolean enableOpenRouterItem = false;
+    public boolean autoFallbackOnLimit = false;
+
+    /** 中文增强版：自定义 API 的服务商预设（选了会自动填 Base URL 和模型名） */
+    public ApiPreset customPreset = ApiPreset.CUSTOM;
+    public String groqApiKey = "";
+    public String geminiApiKey = "";
+
+    public String mistralApiKey = "";
+    public MistralModel mistralModel = MistralModel.MISTRAL_LARGE_2512;
+
+    public String openRouterApiKey = "";
+    public OpenRouterModel openRouterModel = OpenRouterModel.OPENROUTER_FREE;
+    public GroqModel groqModel = GroqModel.LLAMA_3_3_70B;
+    public GeminiModel geminiModel = GeminiModel.GEMINI_2_5_FLASH;
+    public boolean useGameLanguage = true;
+    public TranslationLanguage targetLanguage = TranslationLanguage.TURKISH;
+
+    /** 聊天输入框末尾加三个空格时触发翻译的目标语言。 */
+    public TranslationLanguage chatInputTargetLanguage = TranslationLanguage.ENGLISH;
+    public boolean autoTranslateChat = false;
+    public boolean onlyTranslateNpcChat = true;
+    public boolean showTranslateButton = true;
+    public ButtonPosition buttonPosition = ButtonPosition.START;
+    public boolean autoTranslateItems = false;
+
+    /** 中文增强版：打开菜单时在后台把整页物品一次翻完 */
+    public boolean autoTranslatePage = false;
+
+    /** 中文增强版：把打开过的菜单文字记录到 config/npc_translator_menu_text.tsv，用来补术语表 */
+    public boolean collectMenuText = true;
+
+    /** 曾经翻译过的物品在后续再次打开（如重开菜单）时自动显示译文。 */
+    public boolean rememberTranslatedItems = true;
+
+    // ── 中文增强版新增 ─────────────────────────────────────────────
+    public static final String DEFAULT_CUSTOM_PROMPT =
+            "The text comes from Hypixel SkyBlock, a Minecraft MMORPG server. "
+          + "Translate naturally for players. Keep SkyBlock proper nouns consistent: item names, reforges, enchantments, "
+          + "pets, mobs, bosses, slayers, dungeons floors, NPC names, locations, collections and skill names. "
+          + "If you are not sure about the standard translation of such a proper noun, keep the original English name. "
+          + "Keep stat names short (e.g. Strength, Crit Damage, Mana) in their common community translation.";
+
+    /** OpenAI 兼容接口地址，例如 https://api.deepseek.com/v1 */
+    public String customBaseUrl = "";
+    public String customApiKey = "";
+    public String customModel = "";
+
+    /** 小于 0 表示不发送 temperature 参数（部分推理模型要求不传此参数）。 */
+    public float customTemperature = 0.3f;
+    public int customTimeoutSeconds = 60;
+    public TranslationEngine.ConcurrencyMode concurrencyMode = TranslationEngine.ConcurrencyMode.FIXED;
+    public int translationConcurrency = 3;
+    public TranslationEngine.BackoffMode timeoutBackoffMode = TranslationEngine.BackoffMode.FIXED;
+    public int timeoutRetries = 2;
+    public int timeoutBackoffMillis = 2000;
+    public boolean enableCustomItem = true;
+
+    /** 附加到所有 AI 服务商系统 Prompt 末尾的额外上下文。 */
+    public String customPrompt = DEFAULT_CUSTOM_PROMPT;
+
+    /** 将 config/npc_translator_glossary.json 中命中的术语注入 Prompt。 */
+    public boolean useGlossary = true;
+
+    /** 缓存与翻译前将动态数字替换为 {0}、{1}... 占位符。 */
+    public boolean normalizeNumbers = true;
+
+    /** 原模组会在每次断线时清空词典；现改为可选开关。 */
+    public boolean clearDictOnDisconnect = false;
+
+    /** “自动翻译物品”使用的服务商（原版硬编码为 Google）。 */
+    public TranslationProvider autoItemProvider = TranslationProvider.CUSTOM;
+
+    /** 启用来自 config/npc_translator_phrasebook.json 的固定句式翻译（不请求 API）。 */
+    public boolean usePhrasebook = true;
+
+    /** 替换存在固定译文的聊天系统消息与 NPC 对话。 */
+    public boolean fixedChatTranslation = true;
+
+    /** 词典中已存有译文的聊天消息自动显示中文。 */
+    public boolean autoShowStoredChat = true;
+
+    /** 翻译记分板侧边栏。 */
+    public boolean translateSidebar = true;
+
+    /** 翻译切换物品时快捷栏上方显示的物品名称。 */
+    public boolean translateHeldItemName = true;
+
+    /** 翻译世界悬浮文本：NPC 名称/副标题、全息文字、TextDisplay。 */
+    public boolean translateWorldText = true;
+
+    /** 翻译其他模组添加到提示框的行（价格等）以及按钮/组件悬停提示。 */
+    public boolean translateModTooltips = true;
+
+    /** 物品提示框中每条附魔下方的灰色副标题（"中文名 English - 功能说明"）。 */
+    public EnchantHintMode enchantHintMode = EnchantHintMode.SHIFT;
+
+    /** 译文来源：仅校对表 / 校对表 + 社区语料 / 再加 AI */
+    public TranslationSource translationSource = TranslationSource.TABLE_ONLY;
+
+    /** 物品名下方显示英文原名与社区别称 */
+    public EnchantHintMode nameSubtitleMode = EnchantHintMode.ALWAYS;
+
+    /** 允许将尚无已知译文的侧边栏行或物品名称发送给 AI 翻译。 */
+    public boolean hudUseAI = true;
+
+    public boolean enableTts = false;
+    public TtsMode ttsMode = TtsMode.NPC_ONLY;
+    public TtsEngine ttsEngine = TtsEngine.GOOGLE_TTS;
+    public float ttsSpeed = 1.0f;
+    public float ttsPitch = 1.0f;
+
+    // 聊天气泡
+    public boolean enableChatBubbles = true;
+    public int chatBubbleDuration = 6;
+    public boolean chatBubbleNpcOnly = true;
+    public int chatBubbleMaxDistance = 16;
 
     public static void load() {
         if (FILE.exists()) {
@@ -29,6 +157,17 @@ public class ModConfig {
                 e.printStackTrace();
                 INSTANCE = new ModConfig();
             }
+        }
+    }
+
+    public static void save() {
+        if (INSTANCE != null) {
+            INSTANCE.validate();
+        }
+        try (FileWriter writer = new FileWriter(FILE)) {
+            GSON.toJson(INSTANCE, writer);
+        } catch (Exception e) {
+            e.printStackTrace();
         }
     }
 
@@ -71,113 +210,6 @@ public class ModConfig {
         timeoutBackoffMillis = Math.max(100, Math.min(60000, timeoutBackoffMillis));
     }
 
-    public static void save() {
-        if (INSTANCE != null) {
-            INSTANCE.validate();
-        }
-        try (FileWriter writer = new FileWriter(FILE)) {
-            GSON.toJson(INSTANCE, writer);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-    }
-
-    public boolean hasSeenWelcomeScreen = false;
-
-    public boolean enabled = true;
-    /** 中文增强版：进服时检查 GitHub 上有没有新版本 */
-    public boolean checkUpdates = true;
-    public TranslationProvider chatTranslationProvider = TranslationProvider.CUSTOM;
-    public boolean enableGoogleItem = false;
-    public boolean enableGeminiItem = false;
-    public boolean enableGroqItem = false;
-    public boolean enableMistralItem = false;
-    public boolean enableOpenRouterItem = false;
-    public boolean autoFallbackOnLimit = false;
-    /** 中文增强版：自定义 API 的服务商预设（选了会自动填 Base URL 和模型名） */
-    public ApiPreset customPreset = ApiPreset.CUSTOM;
-    public String groqApiKey = "";
-    public String geminiApiKey = "";
-    
-    public String mistralApiKey = "";
-    public MistralModel mistralModel = MistralModel.MISTRAL_LARGE_2512;
-    
-    public String openRouterApiKey = "";
-    public OpenRouterModel openRouterModel = OpenRouterModel.OPENROUTER_FREE;
-    public GroqModel groqModel = GroqModel.LLAMA_3_3_70B;
-    public GeminiModel geminiModel = GeminiModel.GEMINI_2_5_FLASH;
-    public boolean useGameLanguage = true;
-    public TranslationLanguage targetLanguage = TranslationLanguage.TURKISH;
-    /** 聊天输入框末尾加三个空格时触发翻译的目标语言。 */
-    public TranslationLanguage chatInputTargetLanguage = TranslationLanguage.ENGLISH;
-    public boolean autoTranslateChat = false;
-    public boolean onlyTranslateNpcChat = true;
-    public boolean showTranslateButton = true;
-    public ButtonPosition buttonPosition = ButtonPosition.START;
-    public boolean autoTranslateItems = false;
-    /** 中文增强版：打开菜单时在后台把整页物品一次翻完 */
-    public boolean autoTranslatePage = false;
-    /** 中文增强版：把打开过的菜单文字记录到 config/npc_translator_menu_text.tsv，用来补术语表 */
-    public boolean collectMenuText = true;
-    /** 曾经翻译过的物品在后续再次打开（如重开菜单）时自动显示译文。 */
-    public boolean rememberTranslatedItems = true;
-
-    // ── 中文增强版新增 ─────────────────────────────────────────────
-    public static final String DEFAULT_CUSTOM_PROMPT =
-            "The text comes from Hypixel SkyBlock, a Minecraft MMORPG server. "
-          + "Translate naturally for players. Keep SkyBlock proper nouns consistent: item names, reforges, enchantments, "
-          + "pets, mobs, bosses, slayers, dungeons floors, NPC names, locations, collections and skill names. "
-          + "If you are not sure about the standard translation of such a proper noun, keep the original English name. "
-          + "Keep stat names short (e.g. Strength, Crit Damage, Mana) in their common community translation.";
-
-    /** OpenAI 兼容接口地址，例如 https://api.deepseek.com/v1 */
-    public String customBaseUrl = "";
-    public String customApiKey = "";
-    public String customModel = "";
-    /** 小于 0 表示不发送 temperature 参数（部分推理模型要求不传此参数）。 */
-    public float customTemperature = 0.3f;
-    public int customTimeoutSeconds = 60;
-    public TranslationEngine.ConcurrencyMode concurrencyMode = TranslationEngine.ConcurrencyMode.FIXED;
-    public int translationConcurrency = 3;
-    public TranslationEngine.BackoffMode timeoutBackoffMode = TranslationEngine.BackoffMode.FIXED;
-    public int timeoutRetries = 2;
-    public int timeoutBackoffMillis = 2000;
-    public boolean enableCustomItem = true;
-
-    /** 附加到所有 AI 服务商系统 Prompt 末尾的额外上下文。 */
-    public String customPrompt = DEFAULT_CUSTOM_PROMPT;
-    /** 将 config/npc_translator_glossary.json 中命中的术语注入 Prompt。 */
-    public boolean useGlossary = true;
-    /** 缓存与翻译前将动态数字替换为 {0}、{1}... 占位符。 */
-    public boolean normalizeNumbers = true;
-    /** 原模组会在每次断线时清空词典；现改为可选开关。 */
-    public boolean clearDictOnDisconnect = false;
-    /** “自动翻译物品”使用的服务商（原版硬编码为 Google）。 */
-    public TranslationProvider autoItemProvider = TranslationProvider.CUSTOM;
-
-    /** 启用来自 config/npc_translator_phrasebook.json 的固定句式翻译（不请求 API）。 */
-    public boolean usePhrasebook = true;
-    /** 替换存在固定译文的聊天系统消息与 NPC 对话。 */
-    public boolean fixedChatTranslation = true;
-    /** 词典中已存有译文的聊天消息自动显示中文。 */
-    public boolean autoShowStoredChat = true;
-    /** 翻译记分板侧边栏。 */
-    public boolean translateSidebar = true;
-    /** 翻译切换物品时快捷栏上方显示的物品名称。 */
-    public boolean translateHeldItemName = true;
-    /** 翻译世界悬浮文本：NPC 名称/副标题、全息文字、TextDisplay。 */
-    public boolean translateWorldText = true;
-    /** 翻译其他模组添加到提示框的行（价格等）以及按钮/组件悬停提示。 */
-    public boolean translateModTooltips = true;
-    /** 物品提示框中每条附魔下方的灰色副标题（"中文名 English - 功能说明"）。 */
-    public EnchantHintMode enchantHintMode = EnchantHintMode.SHIFT;
-    /** 译文来源：仅校对表 / 校对表 + 社区语料 / 再加 AI */
-    public TranslationSource translationSource = TranslationSource.TABLE_ONLY;
-    /** 物品名下方显示英文原名与社区别称 */
-    public EnchantHintMode nameSubtitleMode = EnchantHintMode.ALWAYS;
-    /** 允许将尚无已知译文的侧边栏行或物品名称发送给 AI 翻译。 */
-    public boolean hudUseAI = true;
-
     /** 中文增强版：译文从哪里来 */
     public enum TranslationSource {
         TABLE_ONLY("npctranslator.config.source.table"),
@@ -219,18 +251,6 @@ public class ModConfig {
         }
     }
 
-    public boolean enableTts = false;
-    public TtsMode ttsMode = TtsMode.NPC_ONLY;
-    public TtsEngine ttsEngine = TtsEngine.GOOGLE_TTS;
-    public float ttsSpeed = 1.0f;
-    public float ttsPitch = 1.0f;
-
-    // 聊天气泡
-    public boolean enableChatBubbles = true;
-    public int chatBubbleDuration = 6;
-    public boolean chatBubbleNpcOnly = true;
-    public int chatBubbleMaxDistance = 16;
-
     public enum TtsMode {
         NPC_ONLY("npctranslator.config.tts.mode.npc_only"),
         ALL_CHAT("npctranslator.config.tts.mode.all_chat"),
@@ -262,7 +282,6 @@ public class ModConfig {
             return key;
         }
     }
-
 
     /** 国内能直连的 OpenAI 兼容服务商。模型名会随服务商更新，以服务商文档为准。 */
     public enum ApiPreset {

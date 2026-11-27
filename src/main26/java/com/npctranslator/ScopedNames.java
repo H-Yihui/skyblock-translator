@@ -8,8 +8,6 @@ import java.util.regex.*;
 
 /** 按显示场景匹配完整名称，不做全局单词替换。未命中时返回 null。 */
 public final class ScopedNames {
-    private ScopedNames() {}
-
     private static final Map<String, String> WORLD = new HashMap<>();
     private static final Map<String, String> REGIONS = new HashMap<>();
     private static final Map<String, String> SCREEN = new HashMap<>();
@@ -39,46 +37,18 @@ public final class ScopedNames {
         }
     }
 
-    private static void read(JsonObject root, String key, Map<String, String> out) {
-        for (var e : root.getAsJsonObject(key).entrySet()) {
-            out.put(e.getKey(), e.getValue().getAsString());
+    private ScopedNames() {}
+
+    public static String screenTitle(String raw) {
+        String out = exact(raw, SCREEN);
+        if (out != null) {
+            return out;
         }
-    }
-
-    // 用去除格式码的文本匹配，再将匹配范围映射回原文，保留替换范围外的格式。
-    private static final class View {
-        final String raw;
-        final String text;
-        final int[] pos;
-
-        View(String raw) {
-            this.raw = raw;
-            StringBuilder b = new StringBuilder();
-            int[] p = new int[raw.length() + 1];
-            int n = 0;
-            for (int i = 0; i < raw.length(); i++) {
-                if (raw.charAt(i) == '§' && i + 1 < raw.length()) {
-                    i++;
-                    continue;
-                }
-                p[n++] = i;
-                b.append(raw.charAt(i));
-            }
-            p[n] = raw.length();
-            pos = Arrays.copyOf(p, n + 1);
-            text = b.toString();
-        }
-
-        String replace(int a, int b, String zh) {
-            return raw.substring(0, pos[a]) + zh + raw.substring(b > a ? pos[b - 1] + 1 : pos[b]);
-        }
-    }
-
-    private static String exact(String raw, Map<String, String> map) {
         View v = new View(raw);
-        String t = v.text.trim();
-        String zh = map.get(t);
-        return zh == null ? null : v.replace(v.text.indexOf(t), v.text.indexOf(t) + t.length(), zh);
+        if (MUSEUM.matcher(v.text.trim()).matches()) {
+            return museum(raw, false);
+        }
+        return null;
     }
 
     /** 仅用于已知地点字段、标题区域消息或带区域图标的文本片段。 */
@@ -98,32 +68,6 @@ public final class ScopedNames {
             raw = new View(raw).replace(p[0], p[1], " 的博物馆");
         }
         return spans.isEmpty() ? null : raw;
-    }
-
-    public static String screenTitle(String raw) {
-        String out = exact(raw, SCREEN);
-        if (out != null) {
-            return out;
-        }
-        View v = new View(raw);
-        if (MUSEUM.matcher(v.text.trim()).matches()) {
-            return museum(raw, false);
-        }
-        return null;
-    }
-
-    private static String replace(String raw, String regex, String zh) {
-        View v = new View(raw);
-        Matcher m = Pattern.compile(regex).matcher(v.text);
-        List<int[]> spans = new ArrayList<>();
-        while (m.find()) {
-            spans.add(new int[]{m.start(), m.end()});
-        }
-        for (int i = spans.size() - 1; i >= 0; i--) {
-            int[] p = spans.get(i);
-            raw = new View(raw).replace(p[0], p[1], zh);
-        }
-        return raw;
     }
 
     public static String world(String raw) {
@@ -163,5 +107,61 @@ public final class ScopedNames {
             return v.replace(offset, offset + t.length(), "✦ 传送至" + REGIONS.get(m.group(1)));
         }
         return null;
+    }
+
+    private static String exact(String raw, Map<String, String> map) {
+        View v = new View(raw);
+        String t = v.text.trim();
+        String zh = map.get(t);
+        return zh == null ? null : v.replace(v.text.indexOf(t), v.text.indexOf(t) + t.length(), zh);
+    }
+
+    private static String replace(String raw, String regex, String zh) {
+        View v = new View(raw);
+        Matcher m = Pattern.compile(regex).matcher(v.text);
+        List<int[]> spans = new ArrayList<>();
+        while (m.find()) {
+            spans.add(new int[]{m.start(), m.end()});
+        }
+        for (int i = spans.size() - 1; i >= 0; i--) {
+            int[] p = spans.get(i);
+            raw = new View(raw).replace(p[0], p[1], zh);
+        }
+        return raw;
+    }
+
+    private static void read(JsonObject root, String key, Map<String, String> out) {
+        for (var e : root.getAsJsonObject(key).entrySet()) {
+            out.put(e.getKey(), e.getValue().getAsString());
+        }
+    }
+
+    // 用去除格式码的文本匹配，再将匹配范围映射回原文，保留替换范围外的格式。
+    private static final class View {
+        final String raw;
+        final String text;
+        final int[] pos;
+
+        View(String raw) {
+            this.raw = raw;
+            StringBuilder b = new StringBuilder();
+            int[] p = new int[raw.length() + 1];
+            int n = 0;
+            for (int i = 0; i < raw.length(); i++) {
+                if (raw.charAt(i) == '§' && i + 1 < raw.length()) {
+                    i++;
+                    continue;
+                }
+                p[n++] = i;
+                b.append(raw.charAt(i));
+            }
+            p[n] = raw.length();
+            pos = Arrays.copyOf(p, n + 1);
+            text = b.toString();
+        }
+
+        String replace(int a, int b, String zh) {
+            return raw.substring(0, pos[a]) + zh + raw.substring(b > a ? pos[b - 1] + 1 : pos[b]);
+        }
     }
 }

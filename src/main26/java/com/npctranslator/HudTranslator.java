@@ -28,7 +28,6 @@ import java.util.regex.Pattern;
  * 未知的侧边栏行或物品名称会入队，每 2 秒在后台统一翻译一次。
  */
 public final class HudTranslator {
-
     private static final Pattern HAS_WORD = Pattern.compile(".*[A-Za-z]{2,}.*");
     private static final Map<String, Component> CACHE = new ConcurrentHashMap<>();
     private static final Set<String> PENDING = ConcurrentHashMap.newKeySet();
@@ -36,18 +35,25 @@ public final class HudTranslator {
     private static final Map<String, Long> FAILED = new ConcurrentHashMap<>();
     private static ScheduledExecutorService executor;
 
-    private HudTranslator() {}
-
     // ── /translate debug ──
     public static volatile boolean debug = false;
     private static final Set<String> DEBUG_SEEN = ConcurrentHashMap.newKeySet();
 
-    /** 记录一条翻译过程调试日志（每条不同消息仅输出一次）。 */
-    public static void debugLog(String msg) {
-        if (!debug) return;
-        if (DEBUG_SEEN.size() > 4000) DEBUG_SEEN.clear();
-        if (DEBUG_SEEN.add(msg)) System.out.println("[NPCTranslator-debug] " + msg);
-    }
+    /** 记录当前正在查询的文本展示位置，供翻译覆盖率统计使用。 */
+    private static final ThreadLocal<String> WHERE = new ThreadLocal<>();
+
+    // ── 世界悬浮文本（NPC 名称/副标题、全息文字、TextDisplay） ──────────────────
+
+    private static final Map<String, Component> WORLD_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, Long> WORLD_MISS = new ConcurrentHashMap<>();
+
+    // ── Skyblocker 的表格行（价格等）：内容放在 GridComponent$Contents 里，getString() 是空的 ──
+    private static volatile Class<?> gridClass;
+    private static volatile java.lang.reflect.Method gridGroup, gridCells;
+    private static volatile java.lang.reflect.Constructor<?> gridCtor;
+    private static volatile boolean gridBroken = false;
+
+    private HudTranslator() {}
 
     public static synchronized void init() {
         if (executor != null) return;
@@ -65,15 +71,6 @@ public final class HudTranslator {
         FAILED.clear();
         WORLD_CACHE.clear();
         WORLD_MISS.clear();
-    }
-
-    private static ModConfig cfg() {
-        return ModConfig.INSTANCE;
-    }
-
-    private static ModConfig.TranslationProvider provider() {
-        ModConfig c = cfg();
-        return c.autoItemProvider != null ? c.autoItemProvider : ModConfig.TranslationProvider.CUSTOM;
     }
 
     // ── 侧边栏 ─────────────────────────────────────────────────────────────
@@ -104,6 +101,148 @@ public final class HudTranslator {
         }
     }
 
+    /** 玩家身份条目在到达此方法前已由 Tab 钩子过滤排除。 */
+    public static Component tabText(Component original) { return hudText(original, "TAB"); }
+
+    public static Component overlayText(Component original) { return hudText(original, "OVERLAY"); }
+
+    public static Component regionText(Component original) { return hudText(original, "REGION"); }
+
+    public static Component screenTitle(Component original) { return hudText(original, "TITLE"); }
+
+    /** Boss 血条文本：任务目标与限时事件；其余文本保持原样。 */
+    public static Component bossBar(Component original) {
+        ModConfig c = cfg();
+        if (original == null || c == null || !c.enabled || !c.usePhrasebook) return original;
+        String formatted = ComponentFormatting.toFormattedString(original);
+        String key = "BOSS:" + formatted;
+        Component cached = WORLD_CACHE.get(key);
+        if (cached != null) return cached;
+        String out = HudText.boss(formatted);
+        if (out == null) out = RuntimeText.event(formatted);
+        Coverage.record(formatted, out != null, "Boss血条");
+        Component shown = out == null ? original : ComponentFormatting.parseColorCodes(out);
+        if (WORLD_CACHE.size() > 3000) WORLD_CACHE.clear();
+        WORLD_CACHE.put(key, shown);
+        return shown;
+    }
+
+    public static Component containerTitle(Component original) {
+        ModConfig c=cfg();
+        if(original==null || c==null || !c.enabled || !c.usePhrasebook)return original;
+        String raw=ComponentFormatting.toFormattedString(original), key="MENU:"+raw;
+        Component cached=WORLD_CACHE.get(key);if(cached!=null)return cached;
+        String out=RuntimeText.event(raw);
+        if(out==null)out=RuntimeText.menu(raw);
+        Component shown=out==null?original:ComponentFormatting.parseColorCodes(out);
+        if(WORLD_CACHE.size()>3000)WORLD_CACHE.clear();WORLD_CACHE.put(key,shown);return shown;
+    }
+
+    /** 其他模组附加的文本（价格行、按钮悬停提示等）；复用世界悬浮文本的查询链路。 */
+    public static Component modText(Component original) {
+        collectModText(original);
+        ModConfig c = cfg();
+        if (c == null || !c.enabled || !c.translateModTooltips || original == null) return null;
+        WHERE.set("其他模组提示");
+        try {
+            if (isGrid(original)) {
+                WHERE.set("价格表格");
+                return gridText(original);
+            }
+            return lookupComponent(original);
+        } finally {
+            WHERE.remove();
+        }
+    }
+
+    /** 采集其他模组的提示行；价格表格行会逐个单元格采集。 */
+    @SuppressWarnings("unchecked")
+    public static void collectModText(Component line) {
+        if (line == null || !TextCollector.enabled()) return;
+        try {
+            if (isGrid(line)) {
+                for (Component cell : (List<Component>) gridCells.invoke(line.getContents())) {
+                    if (cell == null) continue;
+                    if (isGrid(cell)) collectModText(cell);
+                    else TextCollector.record(TextCollector.PRICE_TABLE, "", cell);
+                }
+            } else {
+                TextCollector.record(TextCollector.MOD_TEXT, "", line);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 判断提示框行是否为 Skyblocker 的表格（Grid）行。 */
+    public static boolean isGrid(Component line) {
+        if (line == null || gridBroken) return false;
+        Object contents = line.getContents();
+        if (contents == null) return false;
+        Class<?> k = contents.getClass();
+        if (k == gridClass) return true;
+        if (gridClass != null || !k.getName().endsWith("GridComponent$Contents")) return false;
+        try {
+            gridGroup = k.getMethod("group");
+            gridCells = k.getMethod("components");
+            gridCtor = k.getConstructor(String.class, List.class);
+            gridClass = k;
+            return true;
+        } catch (Throwable t) {
+            gridBroken = true;
+            debugLog("grid line not supported: " + t);
+            return false;
+        }
+    }
+
+    /** 记录一条翻译过程调试日志（每条不同消息仅输出一次）。 */
+    public static void debugLog(String msg) {
+        if (!debug) return;
+        if (DEBUG_SEEN.size() > 4000) DEBUG_SEEN.clear();
+        if (DEBUG_SEEN.add(msg)) System.out.println("[NPCTranslator-debug] " + msg);
+    }
+
+    /** 判断 worldText 当前是否已有译文（用于刷新已缓存的 TextDisplay）。 */
+    public static boolean hasWorldText(Component original) {
+        return worldText(original) != null;
+    }
+
+    /**
+     * 翻译名称标签或 TextDisplay；尚无已知译文时返回 null。多行文本按行分别翻译。
+     * 未命中的条目最多每 2 秒重新查询一次（以便拾取后台 AI 写入词典的结果）。
+     */
+    public static Component worldText(Component original) {
+        TextCollector.record(TextCollector.WORLD, "", original);
+        ModConfig c = cfg();
+        if (c == null || !c.enabled || !c.translateWorldText || original == null) return null;
+        WHERE.set("名称与悬浮文字");
+        try {
+            return lookupComponent(original);
+        } finally {
+            WHERE.remove();
+        }
+    }
+
+    // ── 快捷栏上方物品名称 ───────────────────────────────────────────────────
+
+    public static void selectedItemName(GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int width, int color) {
+        Component draw = null;
+        ModConfig c = cfg();
+        if (c != null && c.enabled && c.translateHeldItemName) {
+            try {
+                draw = translateItemName(text);
+            } catch (Exception ignored) {
+                draw = null;
+            }
+        }
+        if (draw == null) {
+            graphics.textWithBackdrop(font, text, x, y, width, color);
+            return;
+        }
+        int w = font.width(draw);
+        // x 原为旧文本宽度下的左边缘坐标；按新宽度居中对齐。
+        graphics.textWithBackdrop(font, draw, x + (width - w) / 2, y, w, color);
+    }
+
     /** 翻译单行 HUD 文本；若尚无已知译文则入队后返回 null。 */
     private static Component translateLine(Component original) {
         String formatted = ComponentFormatting.toFormattedString(original);
@@ -130,42 +269,6 @@ public final class HudTranslator {
         return remember(formatted, out);
     }
 
-    private static String cHudTranslation(String formatted, String surface) {
-        ModConfig c = cfg();
-        return c != null && c.usePhrasebook ? HudText.translate(formatted, surface) : null;
-    }
-
-    /** 玩家身份条目在到达此方法前已由 Tab 钩子过滤排除。 */
-    public static Component tabText(Component original) { return hudText(original, "TAB"); }
-    public static Component overlayText(Component original) { return hudText(original, "OVERLAY"); }
-    public static Component regionText(Component original) { return hudText(original, "REGION"); }
-    public static Component screenTitle(Component original) { return hudText(original, "TITLE"); }
-    /** Boss 血条文本：任务目标与限时事件；其余文本保持原样。 */
-    public static Component bossBar(Component original) {
-        ModConfig c = cfg();
-        if (original == null || c == null || !c.enabled || !c.usePhrasebook) return original;
-        String formatted = ComponentFormatting.toFormattedString(original);
-        String key = "BOSS:" + formatted;
-        Component cached = WORLD_CACHE.get(key);
-        if (cached != null) return cached;
-        String out = HudText.boss(formatted);
-        if (out == null) out = RuntimeText.event(formatted);
-        Coverage.record(formatted, out != null, "Boss血条");
-        Component shown = out == null ? original : ComponentFormatting.parseColorCodes(out);
-        if (WORLD_CACHE.size() > 3000) WORLD_CACHE.clear();
-        WORLD_CACHE.put(key, shown);
-        return shown;
-    }
-    public static Component containerTitle(Component original) {
-        ModConfig c=cfg();
-        if(original==null || c==null || !c.enabled || !c.usePhrasebook)return original;
-        String raw=ComponentFormatting.toFormattedString(original), key="MENU:"+raw;
-        Component cached=WORLD_CACHE.get(key);if(cached!=null)return cached;
-        String out=RuntimeText.event(raw);
-        if(out==null)out=RuntimeText.menu(raw);
-        Component shown=out==null?original:ComponentFormatting.parseColorCodes(out);
-        if(WORLD_CACHE.size()>3000)WORLD_CACHE.clear();WORLD_CACHE.put(key,shown);return shown;
-    }
     private static Component hudText(Component original, String surface) {
         ModConfig c = cfg();
         if (original == null || c == null || !c.enabled || !c.usePhrasebook) return original;
@@ -180,100 +283,6 @@ public final class HudTranslator {
         if (WORLD_CACHE.size() > 3000) WORLD_CACHE.clear();
         WORLD_CACHE.put(key, translated);
         return translated;
-    }
-
-    /** 记录当前正在查询的文本展示位置，供翻译覆盖率统计使用。 */
-    private static final ThreadLocal<String> WHERE = new ThreadLocal<>();
-
-    private static Component remember(String formatted, String out) {
-        if (out == null) return null;
-        Component comp = ComponentFormatting.parseColorCodes(out);
-        if (CACHE.size() > 3000) CACHE.clear();
-        CACHE.put(formatted, comp);
-        return comp;
-    }
-
-    // ── 世界悬浮文本（NPC 名称/副标题、全息文字、TextDisplay） ──────────────────
-
-    private static final Map<String, Component> WORLD_CACHE = new ConcurrentHashMap<>();
-    private static final Map<String, Long> WORLD_MISS = new ConcurrentHashMap<>();
-
-    /**
-     * 翻译名称标签或 TextDisplay；尚无已知译文时返回 null。多行文本按行分别翻译。
-     * 未命中的条目最多每 2 秒重新查询一次（以便拾取后台 AI 写入词典的结果）。
-     */
-    public static Component worldText(Component original) {
-        TextCollector.record(TextCollector.WORLD, "", original);
-        ModConfig c = cfg();
-        if (c == null || !c.enabled || !c.translateWorldText || original == null) return null;
-        WHERE.set("名称与悬浮文字");
-        try {
-            return lookupComponent(original);
-        } finally {
-            WHERE.remove();
-        }
-    }
-
-    /** 其他模组附加的文本（价格行、按钮悬停提示等）；复用世界悬浮文本的查询链路。 */
-    public static Component modText(Component original) {
-        collectModText(original);
-        ModConfig c = cfg();
-        if (c == null || !c.enabled || !c.translateModTooltips || original == null) return null;
-        WHERE.set("其他模组提示");
-        try {
-            if (isGrid(original)) {
-                WHERE.set("价格表格");
-                return gridText(original);
-            }
-            return lookupComponent(original);
-        } finally {
-            WHERE.remove();
-        }
-    }
-
-    // ── Skyblocker 的表格行（价格等）：内容放在 GridComponent$Contents 里，getString() 是空的 ──
-    private static volatile Class<?> gridClass;
-    private static volatile java.lang.reflect.Method gridGroup, gridCells;
-    private static volatile java.lang.reflect.Constructor<?> gridCtor;
-    private static volatile boolean gridBroken = false;
-
-    /** 判断提示框行是否为 Skyblocker 的表格（Grid）行。 */
-    public static boolean isGrid(Component line) {
-        if (line == null || gridBroken) return false;
-        Object contents = line.getContents();
-        if (contents == null) return false;
-        Class<?> k = contents.getClass();
-        if (k == gridClass) return true;
-        if (gridClass != null || !k.getName().endsWith("GridComponent$Contents")) return false;
-        try {
-            gridGroup = k.getMethod("group");
-            gridCells = k.getMethod("components");
-            gridCtor = k.getConstructor(String.class, List.class);
-            gridClass = k;
-            return true;
-        } catch (Throwable t) {
-            gridBroken = true;
-            debugLog("grid line not supported: " + t);
-            return false;
-        }
-    }
-
-    /** 采集其他模组的提示行；价格表格行会逐个单元格采集。 */
-    @SuppressWarnings("unchecked")
-    public static void collectModText(Component line) {
-        if (line == null || !TextCollector.enabled()) return;
-        try {
-            if (isGrid(line)) {
-                for (Component cell : (List<Component>) gridCells.invoke(line.getContents())) {
-                    if (cell == null) continue;
-                    if (isGrid(cell)) collectModText(cell);
-                    else TextCollector.record(TextCollector.PRICE_TABLE, "", cell);
-                }
-            } else {
-                TextCollector.record(TextCollector.MOD_TEXT, "", line);
-            }
-        } catch (Throwable ignored) {
-        }
     }
 
     /** 翻译表格行中的每个单元格；若没有任何单元格命中译文则返回 null。 */
@@ -343,11 +352,6 @@ public final class HudTranslator {
         }
     }
 
-    /** 判断 worldText 当前是否已有译文（用于刷新已缓存的 TextDisplay）。 */
-    public static boolean hasWorldText(Component original) {
-        return worldText(original) != null;
-    }
-
     private static String lookupLine(String formatted) {
         String out = lookupLine0(formatted);
         Coverage.record(formatted, out != null, WHERE.get());
@@ -385,25 +389,9 @@ public final class HudTranslator {
         return null;
     }
 
-    // ── 快捷栏上方物品名称 ───────────────────────────────────────────────────
-
-    public static void selectedItemName(GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int width, int color) {
-        Component draw = null;
+    private static String cHudTranslation(String formatted, String surface) {
         ModConfig c = cfg();
-        if (c != null && c.enabled && c.translateHeldItemName) {
-            try {
-                draw = translateItemName(text);
-            } catch (Exception ignored) {
-                draw = null;
-            }
-        }
-        if (draw == null) {
-            graphics.textWithBackdrop(font, text, x, y, width, color);
-            return;
-        }
-        int w = font.width(draw);
-        // x 原为旧文本宽度下的左边缘坐标；按新宽度居中对齐。
-        graphics.textWithBackdrop(font, draw, x + (width - w) / 2, y, w, color);
+        return c != null && c.usePhrasebook ? HudText.translate(formatted, surface) : null;
     }
 
     /** 复用背包提示框翻译中已存入词典的物品名称。 */
@@ -446,10 +434,12 @@ public final class HudTranslator {
         return remember(formatted, out);
     }
 
-    private static String leadingCodes(String formatted) {
-        int i = 0;
-        while (i + 1 < formatted.length() && formatted.charAt(i) == '§') i += 2;
-        return formatted.substring(0, i);
+    private static Component remember(String formatted, String out) {
+        if (out == null) return null;
+        Component comp = ComponentFormatting.parseColorCodes(out);
+        if (CACHE.size() > 3000) CACHE.clear();
+        CACHE.put(formatted, comp);
+        return comp;
     }
 
     // ── 后台批量翻译 ─────────────────────────────────────────────────────────
@@ -459,6 +449,12 @@ public final class HudTranslator {
         Long failedAt = FAILED.get(template);
         if (failedAt != null && System.currentTimeMillis() - failedAt < 120_000L) return;
         if (PENDING.add(template)) QUEUE.add(template);
+    }
+
+    private static String leadingCodes(String formatted) {
+        int i = 0;
+        while (i + 1 < formatted.length() && formatted.charAt(i) == '§') i += 2;
+        return formatted.substring(0, i);
     }
 
     private static void flushSafely() {
@@ -498,5 +494,14 @@ public final class HudTranslator {
             System.err.println("[NPCTranslator] HUD batch failed: " + e.getMessage());
             debugLog("AI batch failed (" + batch.size() + " lines): " + e);
         }
+    }
+
+    private static ModConfig.TranslationProvider provider() {
+        ModConfig c = cfg();
+        return c.autoItemProvider != null ? c.autoItemProvider : ModConfig.TranslationProvider.CUSTOM;
+    }
+
+    private static ModConfig cfg() {
+        return ModConfig.INSTANCE;
     }
 }

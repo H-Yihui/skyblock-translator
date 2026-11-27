@@ -16,10 +16,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * "Click to …" 提示）：按「悬停提示」采集并逐行翻译，同时合并折行句子。
  */
 public final class HoverText {
+    private static final Map<String, FormattedText> CACHE = new ConcurrentHashMap<>();
 
     private HoverText() {}
-
-    private static final Map<String, FormattedText> CACHE = new ConcurrentHashMap<>();
 
     public static FormattedText text(FormattedText value) {
         if (!(value instanceof Component c)) return value;

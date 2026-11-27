@@ -13,10 +13,6 @@ import javax.net.ssl.SSLHandshakeException;
 
 /** 纯 JDK 行为回归入口；无需 Fabric 或测试框架即可运行。 */
 public final class TranslationEngineTest {
-    private static TranslationEngine.Settings settings(int limit, TranslationEngine.BackoffMode mode, int retries) {
-        return new TranslationEngine.Settings(TranslationEngine.ConcurrencyMode.FIXED, limit, mode, retries, 100);
-    }
-
     public static void main(String[] args) throws Exception {
         fixedCapacityAndFifo();
         loweringCapacityDrainsExistingTasks();
@@ -157,6 +153,15 @@ public final class TranslationEngineTest {
         }
     }
 
+    private static void awaitIgnoringInterrupts(CountDownLatch latch) {
+        boolean interrupted = false;
+        for (;;) {
+            try { await(latch); break; }
+            catch (InterruptedException e) { interrupted = true; }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+    }
+
     private static void cancelDuringBackoff() throws Exception {
         try (var engine = new TranslationEngine()) {
             engine.configure(new TranslationEngine.Settings(TranslationEngine.ConcurrencyMode.FIXED,
@@ -189,25 +194,24 @@ public final class TranslationEngineTest {
         expectFailure(engine.submit(() -> 3), RejectedExecutionException.class);
     }
 
+    private static TranslationEngine.Settings settings(int limit, TranslationEngine.BackoffMode mode, int retries) {
+        return new TranslationEngine.Settings(TranslationEngine.ConcurrencyMode.FIXED, limit, mode, retries, 100);
+    }
+
     private static void await(CountDownLatch latch) throws InterruptedException {
         require(latch.await(10, TimeUnit.SECONDS), "timed out waiting for task transition");
     }
-    private static void awaitIgnoringInterrupts(CountDownLatch latch) {
-        boolean interrupted = false;
-        for (;;) {
-            try { await(latch); break; }
-            catch (InterruptedException e) { interrupted = true; }
-        }
-        if (interrupted) Thread.currentThread().interrupt();
-    }
-    private static <T> T get(CompletableFuture<T> task) throws Exception {
-        return task.get(10, TimeUnit.SECONDS);
-    }
+
     private static void expectFailure(CompletableFuture<?> task, Class<? extends Throwable> type) throws Exception {
         try { get(task); throw new AssertionError("expected " + type.getName()); }
         catch (ExecutionException e) { require(type.isInstance(e.getCause()), "unexpected failure class: " + e.getCause().getClass()); }
     }
+
     private static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
+    }
+
+    private static <T> T get(CompletableFuture<T> task) throws Exception {
+        return task.get(10, TimeUnit.SECONDS);
     }
 }

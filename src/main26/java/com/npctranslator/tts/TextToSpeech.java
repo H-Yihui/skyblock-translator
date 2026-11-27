@@ -8,11 +8,17 @@ import java.util.List;
 
 /** 串行播放语音，避免对话重叠；独立于联网翻译任务队列。 */
 public final class TextToSpeech {
-    private TextToSpeech() {}
-
     private static final java.util.concurrent.LinkedBlockingQueue<String> TTS_QUEUE =
             new java.util.concurrent.LinkedBlockingQueue<>(50);
     private static volatile boolean TTS_RUNNER_STARTED = false;
+
+    private static Object mciWFunc = null;
+    private static java.lang.reflect.Method mciInvokeInt = null;
+    private static java.lang.reflect.Constructor<?> mciWStringCons = null;
+    private static Object mciAFunc = null;
+    private static boolean mciInitialized = false;
+
+    private TextToSpeech() {}
 
     // 客户端初始化时启动唯一消费线程；重复调用直接返回。
     public static void start() {
@@ -149,6 +155,46 @@ public final class TextToSpeech {
         mciSend("close npctts");
     }
 
+    private static int mciSend(String command) {
+        initMci();
+        if (mciWFunc != null && mciWStringCons != null && mciInvokeInt != null) {
+            try {
+                Object wstr = mciWStringCons.newInstance(command);
+                Object res = mciInvokeInt.invoke(mciWFunc, new Object[]{ new Object[]{ wstr, null, 0, 0 } });
+                return (Integer) res;
+            } catch (Throwable ignored) {}
+        }
+        if (mciAFunc != null && mciInvokeInt != null) {
+            try {
+                Object res = mciInvokeInt.invoke(mciAFunc, new Object[]{ new Object[]{ command, null, 0, 0 } });
+                return (Integer) res;
+            } catch (Throwable ignored) {}
+        }
+        return -1;
+    }
+
+    private static synchronized void initMci() {
+        if (mciInitialized) return;
+        mciInitialized = true;
+        try {
+            Class<?> funcClass = Class.forName("com.sun.jna.Function");
+            java.lang.reflect.Method getFunc = funcClass.getMethod("getFunction", String.class, String.class);
+            mciInvokeInt = funcClass.getMethod("invokeInt", Object[].class);
+
+            try {
+                Class<?> wstrClass = Class.forName("com.sun.jna.WString");
+                mciWStringCons = wstrClass.getConstructor(String.class);
+                mciWFunc = getFunc.invoke(null, "winmm", "mciSendStringW");
+            } catch (Throwable ignored) {}
+
+            try {
+                mciAFunc = getFunc.invoke(null, "winmm", "mciSendStringA");
+            } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            System.err.println("[NPCTranslator] JNA MCI bridge init failed: " + t);
+        }
+    }
+
     private static void playMacAfplay(java.io.File file, float rate) {
         try {
             float clampedRate = Math.max(0.5f, Math.min(2.0f, rate));
@@ -174,51 +220,5 @@ public final class TextToSpeech {
                 if (p.exitValue() == 0) return;
             } catch (Exception ignored) {}
         }
-    }
-
-    private static Object mciWFunc = null;
-    private static java.lang.reflect.Method mciInvokeInt = null;
-    private static java.lang.reflect.Constructor<?> mciWStringCons = null;
-    private static Object mciAFunc = null;
-    private static boolean mciInitialized = false;
-
-    private static synchronized void initMci() {
-        if (mciInitialized) return;
-        mciInitialized = true;
-        try {
-            Class<?> funcClass = Class.forName("com.sun.jna.Function");
-            java.lang.reflect.Method getFunc = funcClass.getMethod("getFunction", String.class, String.class);
-            mciInvokeInt = funcClass.getMethod("invokeInt", Object[].class);
-
-            try {
-                Class<?> wstrClass = Class.forName("com.sun.jna.WString");
-                mciWStringCons = wstrClass.getConstructor(String.class);
-                mciWFunc = getFunc.invoke(null, "winmm", "mciSendStringW");
-            } catch (Throwable ignored) {}
-
-            try {
-                mciAFunc = getFunc.invoke(null, "winmm", "mciSendStringA");
-            } catch (Throwable ignored) {}
-        } catch (Throwable t) {
-            System.err.println("[NPCTranslator] JNA MCI bridge init failed: " + t);
-        }
-    }
-
-    private static int mciSend(String command) {
-        initMci();
-        if (mciWFunc != null && mciWStringCons != null && mciInvokeInt != null) {
-            try {
-                Object wstr = mciWStringCons.newInstance(command);
-                Object res = mciInvokeInt.invoke(mciWFunc, new Object[]{ new Object[]{ wstr, null, 0, 0 } });
-                return (Integer) res;
-            } catch (Throwable ignored) {}
-        }
-        if (mciAFunc != null && mciInvokeInt != null) {
-            try {
-                Object res = mciInvokeInt.invoke(mciAFunc, new Object[]{ new Object[]{ command, null, 0, 0 } });
-                return (Integer) res;
-            } catch (Throwable ignored) {}
-        }
-        return -1;
     }
 }

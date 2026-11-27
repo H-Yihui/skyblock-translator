@@ -20,7 +20,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * （位置、英文），以便后续补充到术语表。
  */
 public final class Coverage {
-
     public static final File FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_missing.tsv");
 
     private static final Set<String> COVERED = ConcurrentHashMap.newKeySet();
@@ -47,29 +46,6 @@ public final class Coverage {
         }
     }
 
-    private static void flushSoon() {
-        long now = System.currentTimeMillis();
-        if (now - lastFlush < 5000) return;
-        lastFlush = now;
-        Thread t = new Thread(Coverage::flush, "NPCTranslator-Coverage");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    private static synchronized void flush() {
-        if (PENDING.isEmpty()) return;
-        boolean header = !FILE.exists();
-        try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE, true), StandardCharsets.UTF_8)) {
-            if (header) w.write("位置\t英文（数字为 {0}）\n");
-            String[] row;
-            while ((row = PENDING.poll()) != null) {
-                w.write(row[0].replace('\t', ' ') + "\t" + row[1].replace('\t', ' ') + "\n");
-            }
-        } catch (Exception e) {
-            System.err.println("[NPCTranslator] coverage file: " + e.getMessage());
-        }
-    }
-
     public static int covered() { return COVERED.size(); }
 
     public static int missing() { return MISSING.size(); }
@@ -93,5 +69,28 @@ public final class Coverage {
 
     public static void saveNow() {
         flush();
+    }
+
+    private static void flushSoon() {
+        long now = System.currentTimeMillis();
+        if (now - lastFlush < 5000) return;
+        lastFlush = now;
+        Thread t = new Thread(Coverage::flush, "NPCTranslator-Coverage");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static synchronized void flush() {
+        if (PENDING.isEmpty()) return;
+        boolean header = !FILE.exists();
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE, true), StandardCharsets.UTF_8)) {
+            if (header) w.write("位置\t英文（数字为 {0}）\n");
+            String[] row;
+            while ((row = PENDING.poll()) != null) {
+                w.write(row[0].replace('\t', ' ') + "\t" + row[1].replace('\t', ' ') + "\n");
+            }
+        } catch (Exception e) {
+            System.err.println("[NPCTranslator] coverage file: " + e.getMessage());
+        }
     }
 }

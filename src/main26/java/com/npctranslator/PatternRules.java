@@ -10,9 +10,6 @@ import java.util.regex.Pattern;
  * 此类文本由各部分在本地拼接而成，物品名称通过术语表或短语库翻译。
  */
 public final class PatternRules {
-
-    private PatternRules() {}
-
     private static final Map<String, String> UNIT = Map.of("s", "秒", "m", "分钟", "h", "小时", "d", "天");
     private static final Map<String, String> ACTION = Map.of(
             "Instant Sell", "即时出售",
@@ -27,6 +24,8 @@ public final class PatternRules {
     /** Bazaar 历史记录条目，在去除颜色代码后的文本上匹配。 */
     private static final Pattern HISTORY = Pattern.compile(
             "^(\\d+)([smhd]) ago (Instant Sell|Instant Buy|Claimed Sell Offer|Claimed Buy Order|Cancelled Sell Offer|Cancelled Buy Order|Sell Offer|Buy Order) of ([\\d,]+)x\\s+(.+?)(?:\\s+by\\s+(.+))?$");
+
+    private PatternRules() {}
 
     /** 返回带 § 格式码的中文行，若无规则匹配则返回 null。 */
     public static String translate(String formatted) {

@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TranslationDictionary {
     private static final File DICT_FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_dict.json");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    
+
     // 原文 -> 译文
     private static ConcurrentHashMap<String, String> dictionary = new ConcurrentHashMap<>();
 
@@ -29,14 +29,6 @@ public class TranslationDictionary {
             } catch (Exception e) {
                 e.printStackTrace();
             }
-        }
-    }
-
-    public static synchronized void save() {
-        try (FileWriter writer = new FileWriter(DICT_FILE)) {
-            GSON.toJson(dictionary, writer);
-        } catch (Exception e) {
-            e.printStackTrace();
         }
     }
 
@@ -62,10 +54,6 @@ public class TranslationDictionary {
         }
     }
 
-    public static void remove(String original, String provider) {
-        if (original != null) dictionary.remove(provider + ":" + original);
-    }
-
     /** 查找原文或译文包含关键字的条目（忽略颜色代码，不区分大小写）。 */
     public static java.util.List<java.util.Map.Entry<String, String>> find(String keyword, int limit) {
         java.util.List<java.util.Map.Entry<String, String>> out = new java.util.ArrayList<>();
@@ -79,6 +67,10 @@ public class TranslationDictionary {
         return out;
     }
 
+    public static int size() {
+        return dictionary.size();
+    }
+
     public static int removeMatching(String keyword) {
         String kw = keyword.toLowerCase(java.util.Locale.ROOT);
         int n = 0;
@@ -87,23 +79,6 @@ public class TranslationDictionary {
         }
         if (n > 0) save();
         return n;
-    }
-
-    private static boolean matches(java.util.Map.Entry<String, String> e, String kw) {
-        String key = e.getKey();
-        if (key.startsWith("ITEM_SEEN:")) return false;
-        int colon = key.indexOf(':');
-        String original = colon >= 0 ? key.substring(colon + 1) : key;
-        return TranslationUtil.stripColorCodes(original).toLowerCase(java.util.Locale.ROOT).contains(kw)
-                || TranslationUtil.stripColorCodes(e.getValue()).toLowerCase(java.util.Locale.ROOT).contains(kw);
-    }
-
-    /** 提取条目键所属的菜单名（如 "CUSTOM@Bazaar ➜ Mining:..." → "Bazaar ➜ Mining"），共享条目返回 null。 */
-    public static String menuOf(String key) {
-        int colon = key.indexOf(':');
-        String ns = colon >= 0 ? key.substring(0, colon) : key;
-        int at = ns.indexOf('@');
-        return at >= 0 ? ns.substring(at + 1) : null;
     }
 
     /** 统计每个菜单下保存的条目数，按数量降序排列。 */
@@ -140,7 +115,32 @@ public class TranslationDictionary {
         return n;
     }
 
-    public static int size() {
-        return dictionary.size();
+    /** 提取条目键所属的菜单名（如 "CUSTOM@Bazaar ➜ Mining:..." → "Bazaar ➜ Mining"），共享条目返回 null。 */
+    public static String menuOf(String key) {
+        int colon = key.indexOf(':');
+        String ns = colon >= 0 ? key.substring(0, colon) : key;
+        int at = ns.indexOf('@');
+        return at >= 0 ? ns.substring(at + 1) : null;
+    }
+
+    public static void remove(String original, String provider) {
+        if (original != null) dictionary.remove(provider + ":" + original);
+    }
+
+    public static synchronized void save() {
+        try (FileWriter writer = new FileWriter(DICT_FILE)) {
+            GSON.toJson(dictionary, writer);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private static boolean matches(java.util.Map.Entry<String, String> e, String kw) {
+        String key = e.getKey();
+        if (key.startsWith("ITEM_SEEN:")) return false;
+        int colon = key.indexOf(':');
+        String original = colon >= 0 ? key.substring(colon + 1) : key;
+        return TranslationUtil.stripColorCodes(original).toLowerCase(java.util.Locale.ROOT).contains(kw)
+                || TranslationUtil.stripColorCodes(e.getValue()).toLowerCase(java.util.Locale.ROOT).contains(kw);
     }
 }

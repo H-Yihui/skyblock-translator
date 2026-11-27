@@ -19,20 +19,6 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 public final class TranslationEngine implements AutoCloseable {
-    public enum ConcurrencyMode { FIXED, AUTOMATIC }
-    public enum BackoffMode { FIXED, LINEAR }
-
-    public record Settings(ConcurrencyMode concurrencyMode, int maxConcurrency,
-                           BackoffMode backoffMode, int timeoutRetries, long backoffMillis) {
-        public Settings {
-            concurrencyMode = concurrencyMode == null ? ConcurrencyMode.FIXED : concurrencyMode;
-            maxConcurrency = Math.clamp(maxConcurrency, 1, 32);
-            backoffMode = backoffMode == null ? BackoffMode.FIXED : backoffMode;
-            timeoutRetries = Math.clamp(timeoutRetries, 0, 5);
-            backoffMillis = Math.clamp(backoffMillis, 100L, 60_000L);
-        }
-    }
-
     public static final Settings DEFAULT_SETTINGS =
             new Settings(ConcurrencyMode.FIXED, 3, BackoffMode.FIXED, 2, 2_000);
     public static final TranslationEngine INSTANCE = new TranslationEngine();
@@ -55,8 +41,31 @@ public final class TranslationEngine implements AutoCloseable {
     private boolean closed;
     private Status cachedStatus;
 
-    /** 已应用的运行时状态，非未保存的设置；读取不会重置自动探测进度。 */
-    public record Status(ConcurrencyMode mode, int concurrency, int maximum, int inFlight, int queued) { }
+    public TranslationEngine() {
+        dispatcher = new ScheduledThreadPoolExecutor(1,
+                Thread.ofPlatform().daemon().name("translation-dispatcher").factory());
+        dispatcher.setRemoveOnCancelPolicy(true);
+        dispatcher.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+        dispatcher.setContinueExistingPeriodicTasksAfterShutdownPolicy(false);
+        ioExecutor = Executors.newThreadPerTaskExecutor(
+                Thread.ofVirtual().name("translation-task-", 0).factory());
+    }
+
+    @Override
+    public void close() {
+        List<Job<?>> cancelled;
+        Snapshot state;
+        synchronized (lock) {
+            if (closed) return;
+            closed = true;
+            cancelled = cancelAllLocked();
+            state = snapshotLocked(null);
+        }
+        dispatcher.shutdownNow();
+        ioExecutor.shutdownNow();
+        log(System.Logger.Level.INFO, "close", state, "cancelled=" + cancelled.size());
+        completeCancellations(cancelled);
+    }
 
     public Status status() {
         synchronized (lock) {
@@ -69,16 +78,6 @@ public final class TranslationEngine implements AutoCloseable {
             }
             return cachedStatus;
         }
-    }
-
-    public TranslationEngine() {
-        dispatcher = new ScheduledThreadPoolExecutor(1,
-                Thread.ofPlatform().daemon().name("translation-dispatcher").factory());
-        dispatcher.setRemoveOnCancelPolicy(true);
-        dispatcher.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
-        dispatcher.setContinueExistingPeriodicTasksAfterShutdownPolicy(false);
-        ioExecutor = Executors.newThreadPerTaskExecutor(
-                Thread.ofVirtual().name("translation-task-", 0).factory());
     }
 
     public <T> T execute(Callable<T> task) throws Exception {
@@ -167,26 +166,51 @@ public final class TranslationEngine implements AutoCloseable {
         completeCancellations(cancelled);
     }
 
-    @Override
-    public void close() {
-        List<Job<?>> cancelled;
-        Snapshot state;
-        synchronized (lock) {
-            if (closed) return;
-            closed = true;
-            cancelled = cancelAllLocked();
-            state = snapshotLocked(null);
+    private List<Job<?>> cancelAllLocked() {
+        List<Job<?>> cancelled = new ArrayList<>(outstanding.size());
+        var iterator = outstanding.iterator();
+        while (iterator.hasNext()) {
+            Job<?> job = iterator.next();
+            if (!job.terminal) {
+                job.cancelled = true;
+                job.terminal = true;
+                cancelled.add(job);
+            }
+            if (job.retry != null) {
+                job.retry.cancel(false);
+                job.retry = null;
+            }
+            if (job.attempt == null) iterator.remove();
+            else if (job.attempt.thread != null) job.attempt.thread.interrupt();
         }
-        dispatcher.shutdownNow();
-        ioExecutor.shutdownNow();
-        log(System.Logger.Level.INFO, "close", state, "cancelled=" + cancelled.size());
-        completeCancellations(cancelled);
+        ready.clear();
+        return cancelled;
     }
 
-    private void requestDispatchLocked() {
-        if (closed || dispatchQueued || ready.isEmpty()) return;
-        dispatchQueued = true;
-        dispatcher.execute(this::dispatch);
+    private boolean cancel(Job<?> job, boolean interrupt) {
+        Thread thread;
+        Snapshot state;
+        synchronized (lock) {
+            if (job.terminal && !job.cancelled) return false;
+            job.cancelled = true;
+            job.terminal = true;
+            ready.remove(job);
+            if (job.retry != null) {
+                job.retry.cancel(false);
+                job.retry = null;
+            }
+            if (job.attempt == null) outstanding.remove(job);
+            thread = interrupt && job.attempt != null ? job.attempt.thread : null;
+            state = snapshotLocked(job);
+            requestDispatchLocked();
+        }
+        if (thread != null) thread.interrupt();
+        log(System.Logger.Level.INFO, "cancel", state, "interrupt=" + interrupt);
+        return job.future.cancelDirect(interrupt);
+    }
+
+    private void completeCancellations(List<Job<?>> cancelled) {
+        for (Job<?> job : cancelled) job.future.cancelDirect(true);
     }
 
     private void dispatch() {
@@ -298,85 +322,11 @@ public final class TranslationEngine implements AutoCloseable {
         }
     }
 
-    private void retryReady(Job<?> job) {
-        Snapshot state;
-        synchronized (lock) {
-            job.retry = null;
-            if (closed || job.terminal) return;
-            // 重试任务排到队尾，在已等待容量的任务之后执行。
-            ready.addLast(job);
-            state = snapshotLocked(job);
-            requestDispatchLocked();
-        }
-        log(System.Logger.Level.DEBUG, "retry-ready", state, "");
-    }
-
-    private boolean cancel(Job<?> job, boolean interrupt) {
-        Thread thread;
-        Snapshot state;
-        synchronized (lock) {
-            if (job.terminal && !job.cancelled) return false;
-            job.cancelled = true;
-            job.terminal = true;
-            ready.remove(job);
-            if (job.retry != null) {
-                job.retry.cancel(false);
-                job.retry = null;
-            }
-            if (job.attempt == null) outstanding.remove(job);
-            thread = interrupt && job.attempt != null ? job.attempt.thread : null;
-            state = snapshotLocked(job);
-            requestDispatchLocked();
-        }
-        if (thread != null) thread.interrupt();
-        log(System.Logger.Level.INFO, "cancel", state, "interrupt=" + interrupt);
-        return job.future.cancelDirect(interrupt);
-    }
-
-    private List<Job<?>> cancelAllLocked() {
-        List<Job<?>> cancelled = new ArrayList<>(outstanding.size());
-        var iterator = outstanding.iterator();
-        while (iterator.hasNext()) {
-            Job<?> job = iterator.next();
-            if (!job.terminal) {
-                job.cancelled = true;
-                job.terminal = true;
-                cancelled.add(job);
-            }
-            if (job.retry != null) {
-                job.retry.cancel(false);
-                job.retry = null;
-            }
-            if (job.attempt == null) iterator.remove();
-            else if (job.attempt.thread != null) job.attempt.thread.interrupt();
-        }
-        ready.clear();
-        return cancelled;
-    }
-
-    private void completeCancellations(List<Job<?>> cancelled) {
-        for (Job<?> job : cancelled) job.future.cancelDirect(true);
-    }
-
-    private Snapshot snapshotLocked(Job<?> job) {
-        return new Snapshot(job == null ? 0 : job.id, job == null ? 0 : job.attempts,
-                runningAttempts, concurrency.limit(), ready.size(), outstanding.size());
-    }
-
     private static void logLimitChange(int previousLimit, Snapshot state) {
         if (previousLimit != state.limit()) log(System.Logger.Level.INFO,
                 previousLimit < state.limit() ? "concurrency-increase" : "concurrency-decrease",
                 state, "previousLimit=" + previousLimit);
     }
-
-    private static void log(System.Logger.Level level, String event, Snapshot state, String details) {
-        LOGGER.log(level, "[NPCTranslator-Engine] " + event + " jobId=" + state.jobId()
-                + " attempt=" + state.attempt() + " inFlight=" + state.inFlight() + "/" + state.limit()
-                + " queued=" + state.queued() + " outstanding=" + state.outstanding()
-                + (details.isEmpty() ? "" : " " + details));
-    }
-
-    private record Snapshot(long jobId, int attempt, int inFlight, int limit, int queued, int outstanding) { }
 
     private static boolean isTimeout(Throwable failure) {
         Throwable current = failure;
@@ -397,6 +347,57 @@ public final class TranslationEngine implements AutoCloseable {
         }
         return false;
     }
+
+    private void retryReady(Job<?> job) {
+        Snapshot state;
+        synchronized (lock) {
+            job.retry = null;
+            if (closed || job.terminal) return;
+            // 重试任务排到队尾，在已等待容量的任务之后执行。
+            ready.addLast(job);
+            state = snapshotLocked(job);
+            requestDispatchLocked();
+        }
+        log(System.Logger.Level.DEBUG, "retry-ready", state, "");
+    }
+
+    private Snapshot snapshotLocked(Job<?> job) {
+        return new Snapshot(job == null ? 0 : job.id, job == null ? 0 : job.attempts,
+                runningAttempts, concurrency.limit(), ready.size(), outstanding.size());
+    }
+
+    private void requestDispatchLocked() {
+        if (closed || dispatchQueued || ready.isEmpty()) return;
+        dispatchQueued = true;
+        dispatcher.execute(this::dispatch);
+    }
+
+    private static void log(System.Logger.Level level, String event, Snapshot state, String details) {
+        LOGGER.log(level, "[NPCTranslator-Engine] " + event + " jobId=" + state.jobId()
+                + " attempt=" + state.attempt() + " inFlight=" + state.inFlight() + "/" + state.limit()
+                + " queued=" + state.queued() + " outstanding=" + state.outstanding()
+                + (details.isEmpty() ? "" : " " + details));
+    }
+
+    public enum ConcurrencyMode { FIXED, AUTOMATIC }
+
+    public enum BackoffMode { FIXED, LINEAR }
+
+    public record Settings(ConcurrencyMode concurrencyMode, int maxConcurrency,
+                           BackoffMode backoffMode, int timeoutRetries, long backoffMillis) {
+        public Settings {
+            concurrencyMode = concurrencyMode == null ? ConcurrencyMode.FIXED : concurrencyMode;
+            maxConcurrency = Math.clamp(maxConcurrency, 1, 32);
+            backoffMode = backoffMode == null ? BackoffMode.FIXED : backoffMode;
+            timeoutRetries = Math.clamp(timeoutRetries, 0, 5);
+            backoffMillis = Math.clamp(backoffMillis, 100L, 60_000L);
+        }
+    }
+
+    /** 已应用的运行时状态，非未保存的设置；读取不会重置自动探测进度。 */
+    public record Status(ConcurrencyMode mode, int concurrency, int maximum, int inFlight, int queued) { }
+
+    private record Snapshot(long jobId, int attempt, int inFlight, int limit, int queued, int outstanding) { }
 
     private final class Job<T> {
         final long id;

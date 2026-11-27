@@ -8,8 +8,6 @@ import java.util.regex.*;
 
 /** 匹配已知的日历、活动格式和完整菜单片段，数字取自当前显示文本。未命中时返回 null。 */
 public final class RuntimeText {
-    private RuntimeText() {}
-
     private static final Map<String, String> MENU = new LinkedHashMap<>();
     private static final Map<String, String> EVENTS = new LinkedHashMap<>();
     private static final Map<String, String> PHRASES = new HashMap<>();
@@ -38,101 +36,7 @@ public final class RuntimeText {
         }
     }
 
-    private static void read(JsonObject r, String k, Map<String, String> m) {
-        for (var e : r.getAsJsonObject(k).entrySet()) {
-            m.put(e.getKey(), e.getValue().getAsString());
-        }
-        if (k.equals("menu") && r.has("context")) {
-            for (var e : r.getAsJsonObject("context").entrySet()) {
-                CONTEXT.put(e.getKey(), e.getValue().getAsString());
-            }
-        }
-    }
-
-    // 用去除格式码的文本匹配，再将匹配范围映射回原文，保留替换范围外的格式。
-    private static final class View {
-        final String raw;
-        final String text;
-        final int[] p;
-
-        View(String raw) {
-            this.raw = raw;
-            var b = new StringBuilder();
-            int[] a = new int[raw.length() + 1];
-            int n = 0;
-            for (int i = 0; i < raw.length(); i++) {
-                if (raw.charAt(i) == '§' && i + 1 < raw.length()) {
-                    i++;
-                    continue;
-                }
-                a[n++] = i;
-                b.append(raw.charAt(i));
-            }
-            a[n] = raw.length();
-            p = Arrays.copyOf(a, n + 1);
-            text = b.toString();
-        }
-
-        String replace(int a, int b, String zh) {
-            return raw.substring(0, p[a]) + zh + raw.substring(b > a ? p[b - 1] + 1 : p[b]);
-        }
-    }
-
-    private static String replace(String raw, String re, java.util.function.Function<Matcher, String> f) {
-        var v = new View(raw);
-        var m = Pattern.compile(re).matcher(v.text);
-        var spans = new ArrayList<int[]>();
-        var values = new ArrayList<String>();
-        while (m.find()) {
-            String s = f.apply(m);
-            if (s != null) {
-                spans.add(new int[]{m.start(), m.end()});
-                values.add(s);
-            }
-        }
-        for (int i = spans.size() - 1; i >= 0; i--) {
-            int[] p = spans.get(i);
-            raw = new View(raw).replace(p[0], p[1], values.get(i));
-        }
-        return raw;
-    }
-
-    private static String units(String raw) {
-        return replace(raw, "(?<=\\d)([dhms])(?=\\b)",
-                m -> Map.of("d", "天", "h", "小时", "m", "分钟", "s", "秒").get(m.group(1)));
-    }
-
-    private static String known(String s) {
-        String z = MENU.get(s);
-        if (z != null) {
-            return z;
-        }
-        Matcher page = Pattern.compile("^(\\(\\d+/\\d+\\) )(.+)$").matcher(s);
-        if (page.matches()) {
-            z = known(page.group(2));
-            return z == null ? null : page.group(1) + z;
-        }
-        Matcher slot = Pattern.compile("^(.+) \\((?:Slot #(\\d+)|(\\d+/\\d+))\\)$").matcher(s);
-        if (slot.matches()) {
-            z = MENU.get(slot.group(1));
-            return z == null ? null
-                    : z + " (" + (slot.group(2) != null ? "槽位 #" + slot.group(2) : slot.group(3)) + ")";
-        }
-        Matcher minion = Pattern.compile("^(.+) Minion ([IVXLCDM]+)$").matcher(s);
-        if (minion.matches()) {
-            z = TableNames.exact(minion.group(1));
-            return z == null ? null : z + "小人 " + minion.group(2);
-        }
-        Matcher m = Pattern.compile("^(.+?) ([IVXLCDM]+)$").matcher(s);
-        if (m.matches() && ENCHANTS.containsKey(m.group(1))) {
-            return ENCHANTS.get(m.group(1)) + " " + m.group(2);
-        }
-        return null;
-    }
-
-    static String enchantment(String name) {
-        return ENCHANTS.get(name);
-    }
+    private RuntimeText() {}
 
     public static String menu(String raw) {
         var v = new View(raw);
@@ -328,5 +232,101 @@ public final class RuntimeText {
                                 "Sat", "周六", "Sun", "周日").get(m.group(1))
                         + " " + m.group(5));
         return out.equals(raw) ? null : out;
+    }
+
+    private static String known(String s) {
+        String z = MENU.get(s);
+        if (z != null) {
+            return z;
+        }
+        Matcher page = Pattern.compile("^(\\(\\d+/\\d+\\) )(.+)$").matcher(s);
+        if (page.matches()) {
+            z = known(page.group(2));
+            return z == null ? null : page.group(1) + z;
+        }
+        Matcher slot = Pattern.compile("^(.+) \\((?:Slot #(\\d+)|(\\d+/\\d+))\\)$").matcher(s);
+        if (slot.matches()) {
+            z = MENU.get(slot.group(1));
+            return z == null ? null
+                    : z + " (" + (slot.group(2) != null ? "槽位 #" + slot.group(2) : slot.group(3)) + ")";
+        }
+        Matcher minion = Pattern.compile("^(.+) Minion ([IVXLCDM]+)$").matcher(s);
+        if (minion.matches()) {
+            z = TableNames.exact(minion.group(1));
+            return z == null ? null : z + "小人 " + minion.group(2);
+        }
+        Matcher m = Pattern.compile("^(.+?) ([IVXLCDM]+)$").matcher(s);
+        if (m.matches() && ENCHANTS.containsKey(m.group(1))) {
+            return ENCHANTS.get(m.group(1)) + " " + m.group(2);
+        }
+        return null;
+    }
+
+    private static String units(String raw) {
+        return replace(raw, "(?<=\\d)([dhms])(?=\\b)",
+                m -> Map.of("d", "天", "h", "小时", "m", "分钟", "s", "秒").get(m.group(1)));
+    }
+
+    private static String replace(String raw, String re, java.util.function.Function<Matcher, String> f) {
+        var v = new View(raw);
+        var m = Pattern.compile(re).matcher(v.text);
+        var spans = new ArrayList<int[]>();
+        var values = new ArrayList<String>();
+        while (m.find()) {
+            String s = f.apply(m);
+            if (s != null) {
+                spans.add(new int[]{m.start(), m.end()});
+                values.add(s);
+            }
+        }
+        for (int i = spans.size() - 1; i >= 0; i--) {
+            int[] p = spans.get(i);
+            raw = new View(raw).replace(p[0], p[1], values.get(i));
+        }
+        return raw;
+    }
+
+    private static void read(JsonObject r, String k, Map<String, String> m) {
+        for (var e : r.getAsJsonObject(k).entrySet()) {
+            m.put(e.getKey(), e.getValue().getAsString());
+        }
+        if (k.equals("menu") && r.has("context")) {
+            for (var e : r.getAsJsonObject("context").entrySet()) {
+                CONTEXT.put(e.getKey(), e.getValue().getAsString());
+            }
+        }
+    }
+
+    static String enchantment(String name) {
+        return ENCHANTS.get(name);
+    }
+
+    // 用去除格式码的文本匹配，再将匹配范围映射回原文，保留替换范围外的格式。
+    private static final class View {
+        final String raw;
+        final String text;
+        final int[] p;
+
+        View(String raw) {
+            this.raw = raw;
+            var b = new StringBuilder();
+            int[] a = new int[raw.length() + 1];
+            int n = 0;
+            for (int i = 0; i < raw.length(); i++) {
+                if (raw.charAt(i) == '§' && i + 1 < raw.length()) {
+                    i++;
+                    continue;
+                }
+                a[n++] = i;
+                b.append(raw.charAt(i));
+            }
+            a[n] = raw.length();
+            p = Arrays.copyOf(a, n + 1);
+            text = b.toString();
+        }
+
+        String replace(int a, int b, String zh) {
+            return raw.substring(0, p[a]) + zh + raw.substring(b > a ? p[b - 1] + 1 : p[b]);
+        }
     }
 }
