@@ -28,13 +28,22 @@ repositories {
 	maven { url "https://maven.shedaniel.me/" }
 	maven { url "https://maven.terraformersmc.com/releases/" }
 	maven { url "https://maven.isxander.dev/releases" }
+	// DevAuth 仓库，仅用于开发环境微软正版账号登录
+	maven { url "https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1" }
 }
 
 loom {
-	// 按需开启增强热替换（搭配 JBR 25 与 VS Code 调试使用，不影响默认构建与运行）
-	if (project.findProperty('hotswap')?.toString()?.toBoolean()) {
-		runs {
-			client {
+	runs {
+		client {
+			// 补全 Minecraft 26.3 官方启动清单要求但当前 Fabric Loom 未自动注入的 JVM 参数，避免 Windows 下加载字体与 OpenGL 时发生栈溢出或原生堆崩溃
+			vmArg '-XX:StackShadowPages=32'
+			vmArg '--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED'
+			// 开发环境启用 DevAuth 微软正版账号认证，并跟随系统代理避免访问微软认证服务超时
+			vmArg '-Ddevauth.enabled=true'
+			vmArg '-Djava.net.useSystemProxies=true'
+
+			// 按需开启增强热替换（搭配 JBR 25 与 VS Code 调试使用，不影响默认构建与运行）
+			if (project.findProperty('hotswap')?.toString()?.toBoolean()) {
 				// 启用 JBR 增强类重定义；若当前为普通 JDK 则自动忽略该参数以免启动失败
 				vmArg '-XX:+IgnoreUnrecognizedVMOptions'
 				vmArg '-XX:+AllowEnhancedClassRedefinition'
@@ -70,6 +79,9 @@ dependencies {
 		transitive = false // Runtime libraries are already nested in the distributed mod jar.
 	}
 	implementation "com.terraformersmc:modmenu:${targetProps['modmenu_version']}"
+
+	// 仅开发运行期加载 DevAuth 用于微软正版账号认证（不会打入发布 jar）
+	runtimeOnly "me.djtheredstoner:DevAuth-fabric:1.2.2"
 }
 
 processResources {
