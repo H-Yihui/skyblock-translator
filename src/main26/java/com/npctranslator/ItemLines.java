@@ -1,6 +1,7 @@
 package com.npctranslator;
 
 import com.npctranslator.config.ModConfig;
+import com.npctranslator.config.enums.TranslationProvider;
 import com.npctranslator.log.ModLog;
 import com.npctranslator.text.ComponentFormatting;
 import net.minecraft.network.chat.Component;
@@ -29,34 +30,6 @@ import java.util.regex.Matcher;
  * </ul>
  */
 public final class ItemLines {
-    private static final Pattern SENTENCE_END = Pattern.compile(".*[.!?:。！？：]$");
-    private static final Pattern LABEL_LINE = Pattern.compile("^[A-Z][A-Za-z' ]{0,25}:(\\s|$).*");
-    private static final Pattern BULLET_START = Pattern.compile("^[•◆▸►»›*✦✧▪■□●○◇◈❖➤➜→\\-+].*");
-    private static final Pattern COLOR = Pattern.compile("§[0-9a-fA-Fr]");
-
-    private static final Pattern BULLET =
-            Pattern.compile("^((?:§[0-9a-fk-or])*\\s*(?:§[0-9a-fk-or])*(?:[▶•‣›◆➜→∙●■◇◈★✦✧✔✖\\-]\\s*(?:§[0-9a-fk-or])*)?)(.+)$");
-
-    /** "▶ Enchanted Ink Sac" / "Missile IV"：术语表中的名称，保留前置符号。 */
-    /** "§6Mossy Box §8(Mining)"：名称后括号内带有分类标签。 */
-    private static final Pattern CATEGORY = Pattern.compile(
-            "^(.*?\\S)(\\s*(?:§[0-9a-fk-or])*\\s*\\((?:§[0-9a-fk-or])*)([A-Za-z]+)((?:§[0-9a-fk-or])*\\))\\s*$");
-    private static final Map<String, String> CATEGORIES = Map.ofEntries(
-            Map.entry("Global", "全局"), Map.entry("Combat", "战斗"), Map.entry("Mining", "挖矿"),
-            Map.entry("Foraging", "伐木"), Map.entry("Farming", "农业"), Map.entry("Fishing", "钓鱼"),
-            Map.entry("Hunting", "狩猎"), Map.entry("Enchanting", "附魔"), Map.entry("Alchemy", "炼药"),
-            Map.entry("Taming", "驯养"), Map.entry("Carpentry", "木工"), Map.entry("Runecrafting", "符文"),
-            Map.entry("Social", "社交"), Map.entry("Dungeoneering", "地牢"), Map.entry("Forest", "森林"),
-            Map.entry("Water", "水域"));
-
-    private static final Pattern TO_NAME =
-            Pattern.compile("^((?:§[0-9a-fk-or])*)To ((?:§[0-9a-fk-or])*)(.+)$");
-    private static final Pattern LEVEL_NAME =
-            Pattern.compile("^((?:§[0-9a-fk-or])*)\\[Lv(\\d+)\\] ?(.+)$");
-
-    private static final Pattern LOOSE = Pattern.compile(
-            "^([^A-Za-z]*?)([A-Za-z][A-Za-z0-9'’.&\\- ]*?[A-Za-z.])((?:\\s+x[\\d,]+(?:-[\\d,]+)?|\\s*\\(\\d[\\d.,]*%\\)|\\s*[✪➊➋➌➍➎]+)*[^A-Za-z]*)$");
-
     /** 本次会话中 AI 原样返回的模板集合：重启前不再重复请求。 */
     private static final Set<String> UNCHANGED = ConcurrentHashMap.newKeySet();
 
@@ -120,14 +93,14 @@ public final class ItemLines {
             } else {
                 text = lines.get(i);
             }
-            p.templates[i] = c.normalizeNumbers ? TranslationUtil.normalize(text) : TranslationUtil.Template.raw(text);
+            p.templates[i] = c.api.normalizeNumbers ? TranslationUtil.normalize(text) : TranslationUtil.Template.raw(text);
             i = j + 1;
         }
         return p;
     }
 
     /** 收集计划中在当前菜单或全局词典里尚无译文的模板。 */
-    public static void collectMissing(Plan p, ModConfig.TranslationProvider provider, String menu, Collection<String> into) {
+    public static void collectMissing(Plan p, TranslationProvider provider, String menu, Collection<String> into) {
         for (TranslationUtil.Template t : p.templates) {
             if (t == null || UNCHANGED.contains(t.text)) continue;
             String tr = NPCTranslatorClient.dictGet(t.text, provider, menu);
@@ -139,13 +112,13 @@ public final class ItemLines {
      * 将缺失模板分批提交请求；网络并发完全由共享引擎控制。
      * 结果写入词典。若所有批次均未成功且存在错误，则抛出异常。
      */
-    public static int translateMissing(Collection<String> missing, ModConfig.TranslationProvider provider,
+    public static int translateMissing(Collection<String> missing, TranslationProvider provider,
                                        int batchSize, String menu) throws Exception {
         return translateMissing(missing, provider, batchSize, null, menu);
     }
 
     /** 每次请求完成后（含失败请求）报告已处理的行数。 */
-    public static int translateMissing(Collection<String> missing, ModConfig.TranslationProvider provider,
+    public static int translateMissing(Collection<String> missing, TranslationProvider provider,
                                        int batchSize, IntConsumer progress,
                                        String menu) throws Exception {
         List<String> all = new ArrayList<>(new LinkedHashSet<>(missing));
@@ -201,7 +174,7 @@ public final class ItemLines {
     }
 
     /** 根据翻译计划与词典结果组装最终提示框。 */
-    public static Result assemble(Plan p, ModConfig.TranslationProvider provider, String[] rawOverride, String menu) {
+    public static Result assemble(Plan p, TranslationProvider provider, String[] rawOverride, String menu) {
         int n = p.lines.size();
         List<Component> translated = new ArrayList<>();
         Map<String, List<Component>> lineMap = new ConcurrentHashMap<>();
@@ -284,19 +257,19 @@ public final class ItemLines {
     static String bulletName(String formatted) {
         String plain = TranslationUtil.stripColorCodes(formatted).trim();
         if (plain.length() < 3 || plain.length() > 60) return null;
-        Matcher c = CATEGORY.matcher(formatted);
-        if (c.matches() && CATEGORIES.containsKey(c.group(3))) {
+        Matcher c = ItemLinePatterns.CATEGORY.matcher(formatted);
+        if (c.matches() && LocalRules.ITEM_CATEGORIES.containsKey(c.group(3))) {
             String name = bulletName(c.group(1));
-            if (name != null) return name + c.group(2) + CATEGORIES.get(c.group(3)) + c.group(4);
+            if (name != null) return name + c.group(2) + LocalRules.ITEM_CATEGORIES.get(c.group(3)) + c.group(4);
         }
         if (plain.length() > 48) return null;
         // "To Coal"（Bazaar / 收集页的返回按钮）以及 "[Lv70] Rock"（生物名称标签）
-        Matcher to = TO_NAME.matcher(formatted);
+        Matcher to = ItemLinePatterns.TO_NAME.matcher(formatted);
         if (to.matches()) {
             String zh = TableNames.translateName(to.group(3));
             if (zh != null) return to.group(1) + "返回" + to.group(2) + zh.replaceFirst("^(?:§[0-9a-fk-or])*", "");
         }
-        Matcher lv = LEVEL_NAME.matcher(formatted);
+        Matcher lv = ItemLinePatterns.LEVEL_NAME.matcher(formatted);
         if (lv.matches()) {
             String zh = TableNames.translateName(lv.group(3));
             if (zh != null) return lv.group(1) + "[等级 " + lv.group(2) + "] " + zh;
@@ -307,7 +280,7 @@ public final class ItemLines {
             String zh = close < 0 ? null : TableNames.translateName(formatted.substring(close + 2));
             if (zh != null) return formatted.substring(0, close + 2).replaceFirst("Lv", "等级 ") + zh;
         }
-        Matcher m = BULLET.matcher(formatted);
+        Matcher m = ItemLinePatterns.BULLET.matcher(formatted);
         if (!m.matches()) return null;
         String zh = TableNames.translateName(m.group(2));
         return zh == null ? null : m.group(1) + zh;
@@ -329,7 +302,7 @@ public final class ItemLines {
         }
         String p = plain.toString();
         if (p.trim().length() < 3 || p.trim().length() > 60) return null;
-        Matcher m = LOOSE.matcher(p);
+        Matcher m = ItemLinePatterns.LOOSE.matcher(p);
         if (!m.matches()) return null;
         String core = m.group(2).trim();
         // 句末单词（如 "    Fisherman's Hut."）不算独立名称
@@ -384,9 +357,9 @@ public final class ItemLines {
         if (PhraseMatcher.isBar(prev) || PhraseMatcher.isBar(next)) return false;
         String a = plain(prev), b = plain(next);
         if (a.length() < 18 || b.isEmpty()) return false;
-        if (SENTENCE_END.matcher(a).matches()) return false;
-        if (LABEL_LINE.matcher(a).matches() || LABEL_LINE.matcher(b).matches()) return false;
-        if (BULLET_START.matcher(b).matches()) return false;
+        if (ItemLinePatterns.SENTENCE_END.matcher(a).matches()) return false;
+        if (ItemLinePatterns.LABEL_LINE.matcher(a).matches() || ItemLinePatterns.LABEL_LINE.matcher(b).matches()) return false;
+        if (ItemLinePatterns.BULLET_START.matcher(b).matches()) return false;
         // 前一行须看似未结束（以小写字母或逗号结尾），或下一行以小写字母开头
         char last = a.charAt(a.length() - 1);
         char first = b.charAt(0);
@@ -410,14 +383,14 @@ public final class ItemLines {
         int i = 0;
         while (i + 1 < t.length() && t.charAt(i) == '§') {
             String code = t.substring(i, i + 2);
-            if (COLOR.matcher(code).matches()) col = code;
+            if (ItemLinePatterns.COLOR.matcher(code).matches()) col = code;
             i += 2;
         }
         return col;
     }
 
     private static String lastColor(String s) {
-        Matcher m = COLOR.matcher(s);
+        Matcher m = ItemLinePatterns.COLOR.matcher(s);
         String col = "";
         while (m.find()) col = m.group();
         return col;

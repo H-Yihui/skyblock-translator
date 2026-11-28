@@ -9,6 +9,16 @@ import com.npctranslator.text.ComponentFormatting;
 import com.npctranslator.tts.TextToSpeech;
 import com.npctranslator.config.ModConfig;
 import com.npctranslator.config.ModPaths;
+import com.npctranslator.config.enums.ButtonPosition;
+import com.npctranslator.config.enums.EnchantHintMode;
+import com.npctranslator.config.enums.GeminiModel;
+import com.npctranslator.config.enums.GroqModel;
+import com.npctranslator.config.enums.MistralModel;
+import com.npctranslator.config.enums.OpenRouterModel;
+import com.npctranslator.config.enums.TranslationLanguage;
+import com.npctranslator.config.enums.TranslationProvider;
+import com.npctranslator.config.enums.TranslationSource;
+import com.npctranslator.config.enums.TtsMode;
 import com.npctranslator.engine.TranslationEngine;
 import com.npctranslator.log.ModLog;
 import com.npctranslator.mixin.ChatHudAccessor;
@@ -83,7 +93,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     public static KeyMapping keyRevertTranslation;
     public static KeyMapping menuKey;
 
-    private static final Map<String, ModConfig.TranslationProvider> TRANSLATED_PROVIDER_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, TranslationProvider> TRANSLATED_PROVIDER_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, String> TRANSLATION_MEMORY_CACHE = new ConcurrentHashMap<>();
 
     public static final Map<String, List<Component>> ITEM_CACHE = new ConcurrentHashMap<>();
@@ -129,7 +139,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     private static volatile long lastErrorNotice = 0;
 
     // ── 中文增强版：译文来源 ───────────────────────────────────────────
-    private static volatile ModConfig.TranslationSource dataSource = null;
+    private static volatile TranslationSource dataSource = null;
 
     // ── 中文增强版：按菜单分类保存译文 ──────────────────────────────────
     /** 翻译某一菜单批次时传递给 AI 作为上下文的菜单名称。 */
@@ -313,7 +323,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         ClientReceiveMessageEvents.MODIFY_GAME.register((text, overlay) -> {
             if (!overlay)
                 TextCollector.record(TextCollector.CHAT, "", text); // 动作栏由 HUD 钩子负责采集
-            if (!config.enabled)
+            if (!config.general.enabled)
                 return text;
             if (overlay)
                 return text;
@@ -327,7 +337,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             }
 
             // 中文增强版：短语库里有固定译文的系统提示/NPC 对话直接替换，不调用 AI
-            if (config.usePhrasebook && config.fixedChatTranslation) {
+            if (config.item.usePhrasebook && config.chat.fixedTranslation) {
                 try {
                     Component fixed = translateChatFixed(text);
                     if (fixed != null)
@@ -344,7 +354,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             rememberNpcLine(msgId, rawText);
 
             // 中文增强版：已经翻译过（词典里有）的消息直接显示译文，比如 SkyHanni 的“获得了 X 硬币/物品”这类固定格式消息
-            if (config.autoShowStoredChat) {
+            if (config.chat.autoShowStored) {
                 try {
                     Component stored = storedChatTranslation(text, msgId);
                     if (stored != null)
@@ -356,13 +366,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
             MESSAGE_ID_TO_BASE64.put(msgId, encodedText);
 
             String cachedTranslation = TRANSLATION_MEMORY_CACHE.get(rawText);
-            if (cachedTranslation == null && config.chatTranslationProvider != null) {
-                cachedTranslation = TranslationDictionary.get(rawText, config.chatTranslationProvider.name());
+            if (cachedTranslation == null && config.api.chatProvider != null) {
+                cachedTranslation = TranslationDictionary.get(rawText, config.api.chatProvider.name());
             }
             ChatBubbleManager.onChatMessage(msgId, rawText, cachedTranslation);
 
-            boolean shouldAutoTranslate = config.autoTranslateChat
-                    && (!config.onlyTranslateNpcChat || rawText.contains("[NPC] "));
+            boolean shouldAutoTranslate = config.chat.autoTranslate
+                    && (!config.chat.onlyTranslateNpc || rawText.contains("[NPC] "));
 
             if (shouldAutoTranslate) {
                 handleTranslation(msgId);
@@ -370,16 +380,16 @@ public class NPCTranslatorClient implements ClientModInitializer {
                         .withStyle(s -> s.withClickEvent(new ClickEvent.RunCommand("/translate_npc " + msgId))));
             }
 
-            if (!shouldAutoTranslate && config.enableTts) {
-                if (config.ttsMode == ModConfig.TtsMode.ALL_CHAT) {
+            if (!shouldAutoTranslate && config.tts.enabled) {
+                if (config.tts.mode == TtsMode.ALL_CHAT) {
                     TextToSpeech.speak(rawText);
-                } else if (config.ttsMode == ModConfig.TtsMode.NPC_ONLY
+                } else if (config.tts.mode == TtsMode.NPC_ONLY
                         && (rawText.contains("[NPC] ") || rawText.contains("NPC"))) {
                     TextToSpeech.speak(rawText);
                 }
             }
 
-            if (!config.showTranslateButton) {
+            if (!config.chat.showTranslateButton) {
                 return text;
             }
 
@@ -389,7 +399,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                             .withClickEvent(new ClickEvent.RunCommand("/translate_npc " + msgId))
                             .withHoverEvent(new HoverEvent.ShowText(Component.translatable("npctranslator.hover"))));
 
-            if (config.buttonPosition == ModConfig.ButtonPosition.END) {
+            if (config.chat.buttonPosition == ButtonPosition.END) {
                 return Component.empty().append(originalMessage).append(" ").append(translateButton);
             } else {
                 return Component.empty().append(translateButton).append(" ").append(originalMessage);
@@ -460,7 +470,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN
                 .register((handler, sender, client) -> {
                     UpdateChecker.onJoin(client);
-                    if (!config.hasSeenWelcomeScreen) {
+                    if (!config.general.hasSeenWelcomeScreen) {
                         client.execute(() -> {
                             ClientAccess.setScreen(client, new WelcomeScreen());
                         });
@@ -472,7 +482,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 .register((handler, client) -> {
                     TRANSLATION_ENGINE.cancelAll();
                     // 中文增强版：默认不再删除词典，只有勾选了 clearDictOnDisconnect 才删
-                    if (config != null && config.clearDictOnDisconnect) {
+                    if (config != null && config.api.clearDictOnDisconnect) {
                         TranslationDictionary.clear();
                     }
                     ITEM_CACHE.clear();
@@ -615,7 +625,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                 mc.player
                                                         .sendSystemMessage(Component
                                                                 .literal("[原文收集] "
-                                                                        + (config.collectMenuText ? "已开启"
+                                                                        + (config.general.collectMenuText ? "已开启"
                                                                                 : "已关闭（设置 → 原文收集）")
                                                                         + "，共 " + TextCollector.total() + " 条")
                                                                 .withStyle(ChatFormatting.YELLOW));
@@ -735,12 +745,12 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     public static boolean isItemTranslationEnabled() {
-        return config != null && config.enabled;
+        return config != null && config.general.enabled;
     }
 
     public static void setApiKey(String apiKey) {
         Minecraft client = Minecraft.getInstance();
-        config.groqApiKey = apiKey;
+        config.api.groqApiKey = apiKey;
         ModConfig.save();
         client.execute(() -> {
             ChatComponent chat = ClientAccess.getChatComponent(client);
@@ -754,8 +764,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
     public static void handleRetranslate(String msgId) {
         try {
             Component originalMsg = ORIGINAL_MESSAGES.get(msgId);
-            if (originalMsg != null && config.chatTranslationProvider != null) {
-                String dictProvider = config.chatTranslationProvider.name() + "_CHAT";
+            if (originalMsg != null && config.api.chatProvider != null) {
+                String dictProvider = config.api.chatProvider.name() + "_CHAT";
                 forgetChatText(ComponentFormatting.textToFormattedString(originalMsg), dictProvider);
                 for (ChatSegment seg : splitByEvents(originalMsg))
                     forgetChatText(seg.formatted.trim(), dictProvider);
@@ -787,8 +797,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
             return;
         }
 
-        if (config.chatTranslationProvider == ModConfig.TranslationProvider.GROQ
-                && (config.groqApiKey == null || config.groqApiKey.isEmpty())) {
+        if (config.api.chatProvider == TranslationProvider.GROQ
+                && (config.api.groqApiKey == null || config.api.groqApiKey.isEmpty())) {
             client.execute(() -> {
                 ChatComponent c = ClientAccess.getChatComponent(client);
                 if (c != null)
@@ -797,8 +807,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
             });
             return;
         }
-        if (config.chatTranslationProvider == ModConfig.TranslationProvider.GEMINI
-                && (config.geminiApiKey == null || config.geminiApiKey.isEmpty())) {
+        if (config.api.chatProvider == TranslationProvider.GEMINI
+                && (config.api.geminiApiKey == null || config.api.geminiApiKey.isEmpty())) {
             client.execute(() -> {
                 ChatComponent c = ClientAccess.getChatComponent(client);
                 if (c != null)
@@ -807,7 +817,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             });
             return;
         }
-        if (config.chatTranslationProvider == ModConfig.TranslationProvider.CUSTOM && !isCustomConfigured()) {
+        if (config.api.chatProvider == TranslationProvider.CUSTOM && !isCustomConfigured()) {
             client.execute(() -> {
                 ChatComponent c = ClientAccess.getChatComponent(client);
                 if (c != null)
@@ -819,14 +829,14 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
         String targetLangName;
         String displayLanguageCode;
-        if (config.useGameLanguage) {
+        if (config.general.useGameLanguage) {
             String userLanguage = clientLanguage();
             displayLanguageCode = getEffectiveLanguageCode();
             targetLangName = "the language for locale code: " + displayLanguageCode + " (user locale: " + userLanguage
                     + ")";
         } else {
-            targetLangName = config.targetLanguage.englishName;
-            displayLanguageCode = config.targetLanguage.code;
+            targetLangName = config.general.targetLanguage.englishName;
+            displayLanguageCode = config.general.targetLanguage.code;
         }
 
         final String searchMarker = "translate_npc " + msgId;
@@ -861,7 +871,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     StringBuilder joined = new StringBuilder();
                     for (ChatSegment seg : segments) {
                         String tr = translateSegment(seg.formatted, displayLanguageCode, targetLangName,
-                                config.chatTranslationProvider);
+                                config.api.chatProvider);
                         joined.append(tr);
                         MutableComponent part = ComponentFormatting.formattedStringToText(tr);
                         if (seg.click != null || seg.hover != null) {
@@ -889,17 +899,17 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 CHAT_CONTEXT.set(npcContext(msgId));
                 try {
                     translatedText = translateChatCached(formattedInput, displayLanguageCode, targetLangName,
-                            config.chatTranslationProvider);
+                            config.api.chatProvider);
                 } finally {
                     CHAT_CONTEXT.remove();
                 }
                 ChatBubbleManager.onTranslationComplete(msgId, translatedText);
 
-                if (config.enableTts) {
+                if (config.tts.enabled) {
                     boolean isNpcMsg = formattedInput.contains("[NPC] ") || formattedInput.contains("NPC");
-                    if (config.ttsMode == ModConfig.TtsMode.ALL_CHAT
-                            || config.ttsMode == ModConfig.TtsMode.TRANSLATED_ONLY
-                            || (config.ttsMode == ModConfig.TtsMode.NPC_ONLY && isNpcMsg)) {
+                    if (config.tts.mode == TtsMode.ALL_CHAT
+                            || config.tts.mode == TtsMode.TRANSLATED_ONLY
+                            || (config.tts.mode == TtsMode.NPC_ONLY && isNpcMsg)) {
                         TextToSpeech.speak(translatedText);
                     }
                 }
@@ -931,12 +941,12 @@ public class NPCTranslatorClient implements ClientModInitializer {
         config = ModConfig.INSTANCE;
         config.validate();
         TRANSLATION_ENGINE.configure(new TranslationEngine.Settings(
-                config.concurrencyMode, config.translationConcurrency, config.timeoutBackoffMode,
-                config.timeoutRetries, config.timeoutBackoffMillis));
+                config.api.concurrencyMode, config.api.concurrency, config.api.timeoutBackoffMode,
+                config.api.timeoutRetries, config.api.timeoutBackoffMillis));
     }
 
     public static boolean isCustomConfigured() {
-        return config != null && !isBlank(config.customBaseUrl) && !isBlank(config.customModel);
+        return config != null && !isBlank(config.api.baseUrl) && !isBlank(config.api.model);
     }
 
     /** 翻译失败时在聊天栏显示红色错误提示，10 秒内最多提示一次。 */
@@ -958,40 +968,40 @@ public class NPCTranslatorClient implements ClientModInitializer {
     /** 与物品翻译器所用措辞相同的目标语言描述字符串。 */
     public static String targetLanguageName(String langCode) {
         ModConfig c = ModConfig.INSTANCE;
-        return c.useGameLanguage ? ("the language for locale code: " + langCode) : c.targetLanguage.englishName;
+        return c.general.useGameLanguage ? ("the language for locale code: " + langCode) : c.general.targetLanguage.englishName;
     }
 
     public static boolean isChatInputTranslationEnabled() {
-        return config != null && config.enabled;
+        return config != null && config.general.enabled;
     }
 
     public static CompletableFuture<String> translateChatInputAsync(String input) {
-        if (config == null || !config.enabled) {
+        if (config == null || !config.general.enabled) {
             return CompletableFuture.failedFuture(new IllegalStateException("翻译模组未启用"));
         }
         if (!aiAllowed()) {
             return CompletableFuture.failedFuture(
                     new IllegalStateException("当前译文来源不含 AI（设置 → 译文来源），未调用 AI"));
         }
-        ModConfig.TranslationProvider provider = config.chatTranslationProvider;
+        TranslationProvider provider = config.api.chatProvider;
         if (!isProviderUsable(provider)) {
             return CompletableFuture.failedFuture(
                     new IllegalStateException("聊天输入翻译使用的 API 尚未配置"));
         }
-        ModConfig.TranslationLanguage target = config.chatInputTargetLanguage != null
-                ? config.chatInputTargetLanguage
-                : ModConfig.TranslationLanguage.ENGLISH;
-        String prompt = TranslationUtil.buildChatInputSystemPrompt(target.englishName, config.customPrompt);
+        TranslationLanguage target = config.chat.inputTargetLanguage != null
+                ? config.chat.inputTargetLanguage
+                : TranslationLanguage.ENGLISH;
+        String prompt = TranslationUtil.buildChatInputSystemPrompt(target.englishName, config.api.customPrompt);
         return getTranslatedTextAsync(input, target.code, target.englishName, false, provider, prompt);
     }
 
     /** 仅当译文来源选择“校对表 + 社区语料 + AI”时才允许使用 AI 翻译（及其保存的译文）。 */
     public static boolean aiAllowed() {
-        return source() == ModConfig.TranslationSource.FULL;
+        return source() == TranslationSource.FULL;
     }
 
     /** 检查某个服务商是否具备可调用的条件（已填写 API Key 或端点）。 */
-    public static boolean isProviderUsable(ModConfig.TranslationProvider p) {
+    public static boolean isProviderUsable(TranslationProvider p) {
         ModConfig c = ModConfig.INSTANCE;
         if (p == null || c == null)
             return false;
@@ -999,28 +1009,28 @@ public class NPCTranslatorClient implements ClientModInitializer {
             case GOOGLE:
                 return true;
             case GEMINI:
-                return !isBlank(c.geminiApiKey);
+                return !isBlank(c.api.geminiApiKey);
             case GROQ:
-                return !isBlank(c.groqApiKey);
+                return !isBlank(c.api.groqApiKey);
             case MISTRAL:
-                return !isBlank(c.mistralApiKey);
+                return !isBlank(c.api.mistralApiKey);
             case OPENROUTER:
-                return !isBlank(c.openRouterApiKey);
+                return !isBlank(c.api.openRouterApiKey);
             case CUSTOM:
-                return !isBlank(c.customBaseUrl) && !isBlank(c.customModel);
+                return !isBlank(c.api.baseUrl) && !isBlank(c.api.model);
             default:
                 return false;
         }
     }
 
     public static Map<Integer, String> translateBatch(List<String> lines, String langCode, String targetLang,
-            ModConfig.TranslationProvider provider) throws Exception {
+            TranslationProvider provider) throws Exception {
         return awaitTranslation(translateBatchAsync(lines, langCode, targetLang, provider));
     }
 
     /** 提交批量翻译文本；仅由引擎的消费者执行实际的 I/O 请求。 */
     public static CompletableFuture<Map<Integer, String>> translateBatchAsync(List<String> lines, String langCode,
-            String targetLang, ModConfig.TranslationProvider provider) {
+            String targetLang, TranslationProvider provider) {
         if (lines.isEmpty())
             return CompletableFuture.completedFuture(new HashMap<>());
         return getTranslatedTextAsync(TranslationUtil.buildBatch(lines), langCode, targetLang, true, provider)
@@ -1050,9 +1060,9 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
             Component finalMessage = originalMessage;
             MutableComponent fullOriginal;
-            if (!config.showTranslateButton) {
+            if (!config.chat.showTranslateButton) {
                 fullOriginal = Component.empty().append(finalMessage.copy());
-            } else if (config.buttonPosition == ModConfig.ButtonPosition.END) {
+            } else if (config.chat.buttonPosition == ButtonPosition.END) {
                 fullOriginal = Component.empty().append(finalMessage.copy()).append(" ").append(translateButton);
             } else {
                 fullOriginal = Component.empty().append(translateButton).append(" ").append(finalMessage.copy());
@@ -1065,7 +1075,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     public static void handleItemTooltip(ItemStack stack, List<Component> tooltip) {
-        if (!config.enabled)
+        if (!config.general.enabled)
             return;
         Minecraft client = Minecraft.getInstance();
         if (client == null)
@@ -1073,7 +1083,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
         String cacheKey = itemCacheKey(stack);
 
-        if (config.translateModTooltips)
+        if (config.item.translateModTooltips)
             translateForeignLines(stack, tooltip);
         handleTooltipStateAndRender(tooltip, cacheKey);
         appendNameSubtitle(stack, tooltip);
@@ -1088,11 +1098,11 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     /** 是否允许使用 SkyBlockZH 社区语料及额外的本地规则。 */
     public static boolean corpusAllowed() {
-        return source() != ModConfig.TranslationSource.TABLE_ONLY;
+        return source() != TranslationSource.TABLE_ONLY;
     }
 
     /** 最近一次加载内置数据时使用的译文来源配置。 */
-    public static ModConfig.TranslationSource loadedSource() {
+    public static TranslationSource loadedSource() {
         return dataSource != null ? dataSource : source();
     }
 
@@ -1105,13 +1115,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
         Coverage.reset();
     }
 
-    public static ModConfig.TranslationSource source() {
+    public static TranslationSource source() {
         ModConfig c = ModConfig.INSTANCE;
-        return c == null || c.translationSource == null ? ModConfig.TranslationSource.TABLE_ONLY : c.translationSource;
+        return c == null || c.general.translationSource == null ? TranslationSource.TABLE_ONLY : c.general.translationSource;
     }
 
     /** 优先查询当前菜单下的专用译文，未命中再回退到所有菜单共享的译文。 */
-    public static String dictGet(String template, ModConfig.TranslationProvider provider, String menu) {
+    public static String dictGet(String template, TranslationProvider provider, String menu) {
         if (menu != null) {
             String s = TranslationDictionary.get(template, dictNs(provider, menu));
             if (s != null && !s.isEmpty())
@@ -1121,7 +1131,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     /** 词典命名空间：处于菜单内时按菜单隔离（如 "CUSTOM@Bazaar ➜ Mining"），否则直接使用服务商名。 */
-    public static String dictNs(ModConfig.TranslationProvider provider, String menu) {
+    public static String dictNs(TranslationProvider provider, String menu) {
         return menu == null ? provider.name() : provider.name() + "@" + menu;
     }
 
@@ -1156,7 +1166,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     /** 当前打开容器菜单的规范化标题（例如 "Bazaar ➜ Mining"，数字已折叠）；在菜单外返回 null。 */
     /** 是否开启了游戏文本采集（对应设置项“收集游戏原文”）。 */
     public static boolean collectEnabled() {
-        return config == null || config.collectMenuText;
+        return config == null || config.general.collectMenuText;
     }
 
     /**
@@ -1170,7 +1180,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     public static void handleGeneralTooltip(List<Component> tooltip) {
-        if (!config.enabled)
+        if (!config.general.enabled)
             return;
         if (tooltip.isEmpty())
             return;
@@ -1210,8 +1220,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     public static String getEffectiveLanguageCode() {
         ModConfig config = ModConfig.INSTANCE;
-        if (!config.useGameLanguage) {
-            return config.targetLanguage.code;
+        if (!config.general.useGameLanguage) {
+            return config.general.targetLanguage.code;
         }
         String userLang = clientLanguage();
         if (userLang == null || userLang.trim().isEmpty())
@@ -1390,7 +1400,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     // ── 中文增强版：用词典里已存的译文自动显示聊天消息 ─────────────────
     /** 仅从存储数据（短语库 / 词典）构建的译文，任何片段缺失时返回 null。 */
     private static Component storedChatTranslation(Component text, String msgId) {
-        ModConfig.TranslationProvider provider = config.chatTranslationProvider;
+        TranslationProvider provider = config.api.chatProvider;
         if (provider == null)
             return null;
         String dictProvider = provider.name() + "_CHAT";
@@ -1430,7 +1440,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             if (ce != null || he != null)
                 body = Component.empty().append(body).withStyle(st -> st.withClickEvent(ce).withHoverEvent(he));
         }
-        String code = config.useGameLanguage ? getEffectiveLanguageCode() : config.targetLanguage.code;
+        String code = config.general.useGameLanguage ? getEffectiveLanguageCode() : config.general.targetLanguage.code;
         MutableComponent prefix = Component.translatable("npctranslator.translated", code.toUpperCase())
                 .withStyle(style -> style.withColor(ChatFormatting.GREEN)
                         .withClickEvent(new ClickEvent.RunCommand("/revert_npc " + msgId))
@@ -1487,7 +1497,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     private static String storedLine(String formatted, String dictProvider) {
-        TranslationUtil.Template t = config.normalizeNumbers ? TranslationUtil.normalize(formatted)
+        TranslationUtil.Template t = config.api.normalizeNumbers ? TranslationUtil.normalize(formatted)
                 : TranslationUtil.Template.raw(formatted);
         String tr = TranslationDictionary.get(t.text, dictProvider);
         if (tr != null && !tr.isEmpty() && TranslationUtil.placeholdersMatch(t.text, tr))
@@ -1520,9 +1530,9 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 ModLog.DEBUG.info("menu collect: {}", t);
             }
         }
-        if (config == null || !config.enabled)
+        if (config == null || !config.general.enabled)
             return;
-        boolean scan = config.autoTranslatePage && ++pageScanTick % 10 == 0;
+        boolean scan = config.item.autoTranslatePage && ++pageScanTick % 10 == 0;
         if (!pressed && !scan)
             return;
         if (!(ClientAccess.getScreen(
@@ -1659,7 +1669,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 pageMessage(client, "[整页翻译] 上一页还在翻译中…", ChatFormatting.YELLOW);
             return;
         }
-        ModConfig.TranslationProvider provider = pageProvider();
+        TranslationProvider provider = pageProvider();
         if (provider == null) {
             if (manual)
                 pageFinished("整页翻译：没有可用的翻译接口，请先在设置里填自定义 API", 0xFFFF5555, 5000);
@@ -1749,7 +1759,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 Map<String, ItemLines.Plan> plans = new LinkedHashMap<>();
                 LinkedHashSet<String> missing = new LinkedHashSet<>();
                 for (Map.Entry<String, List<String>> e : items.entrySet()) {
-                    ItemLines.Plan plan = ItemLines.plan(e.getValue(), config.usePhrasebook);
+                    ItemLines.Plan plan = ItemLines.plan(e.getValue(), config.item.usePhrasebook);
                     plans.put(e.getKey(), plan);
                     ItemLines.collectMissing(plan, provider, menu, missing);
                 }
@@ -1843,11 +1853,11 @@ public class NPCTranslatorClient implements ClientModInitializer {
         }
     }
 
-    private static ModConfig.TranslationProvider pageProvider() {
-        if (config.enableCustomItem && isCustomConfigured())
-            return ModConfig.TranslationProvider.CUSTOM;
-        ModConfig.TranslationProvider p = config.autoItemProvider != null ? config.autoItemProvider
-                : ModConfig.TranslationProvider.CUSTOM;
+    private static TranslationProvider pageProvider() {
+        if (config.api.enableCustomItem && isCustomConfigured())
+            return TranslationProvider.CUSTOM;
+        TranslationProvider p = config.api.autoItemProvider != null ? config.api.autoItemProvider
+                : TranslationProvider.CUSTOM;
         return isProviderUsable(p) ? p : null;
     }
 
@@ -1867,7 +1877,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     private static void forgetChatText(String formatted, String dictProvider) {
-        TranslationUtil.Template t = config.normalizeNumbers ? TranslationUtil.normalize(formatted)
+        TranslationUtil.Template t = config.api.normalizeNumbers ? TranslationUtil.normalize(formatted)
                 : TranslationUtil.Template.raw(formatted);
         TranslationDictionary.remove(t.text, dictProvider);
         TranslationDictionary.remove(formatted, dictProvider);
@@ -1880,13 +1890,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     /** 优先查短语库，其次走聊天缓存或 AI；保留首尾空格。 */
     private static String translateSegment(String formatted, String langCode, String langName,
-            ModConfig.TranslationProvider provider) {
+            TranslationProvider provider) {
         String plain = TranslationUtil.stripColorCodes(formatted);
         if (!WORD.matcher(plain).find())
             return formatted;
         String tr = null;
         try {
-            if (config.usePhrasebook)
+            if (config.item.usePhrasebook)
                 tr = PhraseBook.translate(formatted.trim());
             if (tr == null)
                 tr = translateChatCached(formatted.trim(), langCode, langName, provider);
@@ -1911,9 +1921,9 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     /** 带数字归一化缓存的聊天翻译。 */
     private static String translateChatCached(String formattedInput, String langCode, String langName,
-            ModConfig.TranslationProvider provider) throws Exception {
+            TranslationProvider provider) throws Exception {
         String dictProvider = provider.name() + "_CHAT";
-        TranslationUtil.Template t = config.normalizeNumbers ? TranslationUtil.normalize(formattedInput)
+        TranslationUtil.Template t = config.api.normalizeNumbers ? TranslationUtil.normalize(formattedInput)
                 : TranslationUtil.Template.raw(formattedInput);
         String cached = TranslationDictionary.get(t.text, dictProvider);
         if (cached != null && !cached.isEmpty()) {
@@ -1935,7 +1945,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     private static String getTranslatedText(String content, String langCode, String langName, boolean isTooltip,
-            ModConfig.TranslationProvider provider) throws Exception {
+            TranslationProvider provider) throws Exception {
         return awaitTranslation(getTranslatedTextAsync(content, langCode, langName, isTooltip, provider));
     }
 
@@ -1956,12 +1966,12 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     private static CompletableFuture<String> getTranslatedTextAsync(String content, String langCode,
-            String langName, boolean isTooltip, ModConfig.TranslationProvider provider) {
+            String langName, boolean isTooltip, TranslationProvider provider) {
         return getTranslatedTextAsync(content, langCode, langName, isTooltip, provider, null);
     }
 
     private static CompletableFuture<String> getTranslatedTextAsync(String content, String langCode,
-            String langName, boolean isTooltip, ModConfig.TranslationProvider provider, String systemPrompt) {
+            String langName, boolean isTooltip, TranslationProvider provider, String systemPrompt) {
         String menu = MENU_CONTEXT.get();
         String chat = CHAT_CONTEXT.get();
         return TRANSLATION_ENGINE.submit(() -> {
@@ -1969,7 +1979,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             CHAT_CONTEXT.set(chat);
             try {
                 String result = getTranslatedTextRaw(content, langCode, langName, isTooltip, provider, systemPrompt);
-                return provider == ModConfig.TranslationProvider.GOOGLE ? result : TranslationUtil.stripThink(result);
+                return provider == TranslationProvider.GOOGLE ? result : TranslationUtil.stripThink(result);
             } finally {
                 MENU_CONTEXT.remove();
                 CHAT_CONTEXT.remove();
@@ -1978,14 +1988,14 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     private static String getTranslatedTextRaw(String content, String langCode, String langName, boolean isTooltip,
-            ModConfig.TranslationProvider provider, String systemPrompt) throws Exception {
+            TranslationProvider provider, String systemPrompt) throws Exception {
         if (!aiAllowed()) {
             throw new IllegalStateException("当前译文来源不含 AI（设置 → 译文来源），未调用 AI");
         }
         String requestSystemPrompt = systemPrompt != null
                 ? systemPrompt
                 : buildSystemPrompt(isTooltip, langName, content);
-        if (provider == ModConfig.TranslationProvider.GOOGLE) {
+        if (provider == TranslationProvider.GOOGLE) {
             String cacheKey = langCode + ":" + content;
             String cached = TRANSLATION_MEMORY_CACHE.get(cacheKey);
             if (cached != null)
@@ -2071,13 +2081,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
             }
 
             throw new Exception("Google Translate failed. (All mirror endpoints rate-limited)");
-        } else if (provider == ModConfig.TranslationProvider.GROQ) {
-            ModConfig.GroqModel[] allModels = ModConfig.GroqModel.values();
-            int startIndex = config.groqModel.ordinal();
-            int attempts = config.autoFallbackOnLimit ? allModels.length : 1;
+        } else if (provider == TranslationProvider.GROQ) {
+            GroqModel[] allModels = GroqModel.values();
+            int startIndex = config.api.groqModel.ordinal();
+            int attempts = config.api.autoFallbackOnLimit ? allModels.length : 1;
 
             for (int i = 0; i < attempts; i++) {
-                ModConfig.GroqModel currentModel = allModels[(startIndex + i) % allModels.length];
+                GroqModel currentModel = allModels[(startIndex + i) % allModels.length];
                 JsonObject jsonBody = new JsonObject();
                 jsonBody.addProperty("model", currentModel.modelId);
                 JsonArray messages = new JsonArray();
@@ -2093,7 +2103,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create("https://api.groq.com/openai/v1/chat/completions"))
-                        .header("Authorization", "Bearer " + config.groqApiKey)
+                        .header("Authorization", "Bearer " + config.api.groqApiKey)
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(jsonBody)))
                         .build();
@@ -2111,7 +2121,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     throw new Exception("Groq API failed. Status: " + response.statusCode());
                 }
             }
-        } else if (provider == ModConfig.TranslationProvider.GEMINI) {
+        } else if (provider == TranslationProvider.GEMINI) {
             JsonObject jsonBody = new JsonObject();
 
             JsonObject systemInstruction = new JsonObject();
@@ -2145,14 +2155,14 @@ public class NPCTranslatorClient implements ClientModInitializer {
             }
             jsonBody.add("safetySettings", safetySettings);
 
-            ModConfig.GeminiModel[] allModels = ModConfig.GeminiModel.values();
-            int startIndex = config.geminiModel.ordinal();
-            int attempts = config.autoFallbackOnLimit ? allModels.length : 1;
+            GeminiModel[] allModels = GeminiModel.values();
+            int startIndex = config.api.geminiModel.ordinal();
+            int attempts = config.api.autoFallbackOnLimit ? allModels.length : 1;
 
             for (int i = 0; i < attempts; i++) {
-                ModConfig.GeminiModel currentModel = allModels[(startIndex + i) % allModels.length];
+                GeminiModel currentModel = allModels[(startIndex + i) % allModels.length];
                 String url = "https://generativelanguage.googleapis.com/v1beta/models/" + currentModel.modelId
-                        + ":generateContent?key=" + config.geminiApiKey;
+                        + ":generateContent?key=" + config.api.geminiApiKey;
 
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(url))
@@ -2173,13 +2183,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     throw new Exception("Gemini API failed. Status: " + response.statusCode());
                 }
             }
-        } else if (provider == ModConfig.TranslationProvider.MISTRAL) {
-            ModConfig.MistralModel[] allModels = ModConfig.MistralModel.values();
-            int startIndex = config.mistralModel.ordinal();
-            int attempts = config.autoFallbackOnLimit ? allModels.length : 1;
+        } else if (provider == TranslationProvider.MISTRAL) {
+            MistralModel[] allModels = MistralModel.values();
+            int startIndex = config.api.mistralModel.ordinal();
+            int attempts = config.api.autoFallbackOnLimit ? allModels.length : 1;
 
             for (int i = 0; i < attempts; i++) {
-                ModConfig.MistralModel currentModel = allModels[(startIndex + i) % allModels.length];
+                MistralModel currentModel = allModels[(startIndex + i) % allModels.length];
                 JsonObject jsonBody = new JsonObject();
                 jsonBody.addProperty("model", currentModel.modelId);
                 JsonArray messages = new JsonArray();
@@ -2195,7 +2205,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create("https://api.mistral.ai/v1/chat/completions"))
-                        .header("Authorization", "Bearer " + config.mistralApiKey)
+                        .header("Authorization", "Bearer " + config.api.mistralApiKey)
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(jsonBody)))
                         .build();
@@ -2213,13 +2223,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     throw new Exception("Mistral API failed. Status: " + response.statusCode());
                 }
             }
-        } else if (provider == ModConfig.TranslationProvider.OPENROUTER) {
-            ModConfig.OpenRouterModel[] allModels = ModConfig.OpenRouterModel.values();
-            int startIndex = config.openRouterModel.ordinal();
-            int attempts = config.autoFallbackOnLimit ? allModels.length : 1;
+        } else if (provider == TranslationProvider.OPENROUTER) {
+            OpenRouterModel[] allModels = OpenRouterModel.values();
+            int startIndex = config.api.openRouterModel.ordinal();
+            int attempts = config.api.autoFallbackOnLimit ? allModels.length : 1;
 
             for (int i = 0; i < attempts; i++) {
-                ModConfig.OpenRouterModel currentModel = allModels[(startIndex + i) % allModels.length];
+                OpenRouterModel currentModel = allModels[(startIndex + i) % allModels.length];
                 JsonObject jsonBody = new JsonObject();
                 jsonBody.addProperty("model", currentModel.modelId);
 
@@ -2242,7 +2252,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create("https://openrouter.ai/api/v1/chat/completions"))
-                        .header("Authorization", "Bearer " + config.openRouterApiKey)
+                        .header("Authorization", "Bearer " + config.api.openRouterApiKey)
                         .header("Content-Type", "application/json")
                         .header("HTTP-Referer",
                                 "https://github.com/knutolof06/hypixel-skyblock-npc-and-items-translate")
@@ -2263,14 +2273,14 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     throw new Exception("OpenRouter API failed. Status: " + response.statusCode());
                 }
             }
-        } else if (provider == ModConfig.TranslationProvider.CUSTOM) {
+        } else if (provider == TranslationProvider.CUSTOM) {
             if (!isCustomConfigured()) {
                 throw new Exception("Custom API not configured. Status: 401");
             }
             JsonObject jsonBody = new JsonObject();
-            jsonBody.addProperty("model", config.customModel.trim());
-            if (config.customTemperature >= 0) {
-                jsonBody.addProperty("temperature", config.customTemperature);
+            jsonBody.addProperty("model", config.api.model.trim());
+            if (config.api.temperature >= 0) {
+                jsonBody.addProperty("temperature", config.api.temperature);
             }
             jsonBody.addProperty("stream", false);
             JsonArray messages = new JsonArray();
@@ -2285,12 +2295,12 @@ public class NPCTranslatorClient implements ClientModInitializer {
             jsonBody.add("messages", messages);
 
             HttpRequest.Builder builder = HttpRequest.newBuilder()
-                    .uri(URI.create(TranslationUtil.chatCompletionsUrl(config.customBaseUrl)))
+                    .uri(URI.create(TranslationUtil.chatCompletionsUrl(config.api.baseUrl)))
                     .header("Content-Type", "application/json")
-                    .timeout(Duration.ofSeconds(Math.max(5, config.customTimeoutSeconds)))
+                    .timeout(Duration.ofSeconds(Math.max(5, config.api.timeoutSeconds)))
                     .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(jsonBody)));
-            if (!isBlank(config.customApiKey)) {
-                builder.header("Authorization", "Bearer " + config.customApiKey.trim());
+            if (!isBlank(config.api.apiKey)) {
+                builder.header("Authorization", "Bearer " + config.api.apiKey.trim());
             }
 
             HttpResponse<String> response = HTTP_CLIENT.send(builder.build(), HttpResponse.BodyHandlers.ofString());
@@ -2308,10 +2318,10 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     private static String buildSystemPrompt(boolean isTooltip, String langName, String content) {
-        Map<String, String> hits = config.useGlossary
+        Map<String, String> hits = config.api.useGlossary
                 ? Glossary.index().hits(content, 80)
                 : Collections.emptyMap();
-        String prompt = TranslationUtil.buildSystemPrompt(isTooltip, langName, config.customPrompt, hits);
+        String prompt = TranslationUtil.buildSystemPrompt(isTooltip, langName, config.api.customPrompt, hits);
         String menu = isTooltip ? MENU_CONTEXT.get() : null;
         if (menu != null) {
             prompt += "\nMENU:\nThese lines come from the in-game menu \"" + menu
@@ -2523,30 +2533,30 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     private static void handleTooltipStateAndRender(List<Component> tooltip, String cacheKey) {
-        ModConfig.TranslationProvider currentProvider = TRANSLATED_PROVIDER_CACHE.get(cacheKey);
+        TranslationProvider currentProvider = TRANSLATED_PROVIDER_CACHE.get(cacheKey);
         boolean isAlreadyTranslated = ACTIVE_TRANSLATED_ITEMS.contains(cacheKey) && ITEM_CACHE.containsKey(cacheKey);
 
         // 中文增强版：Ctrl/Shift + 翻译键 = 清掉这个物品已存的译文，跳过短语库，用该引擎重新翻译
         if (isCtrlDown() || isShiftDown()) {
-            ModConfig.TranslationProvider rp = null;
+            TranslationProvider rp = null;
             String suffix = null;
-            if (customJustPressed && config.enableCustomItem) {
-                rp = ModConfig.TranslationProvider.CUSTOM;
+            if (customJustPressed && config.api.enableCustomItem) {
+                rp = TranslationProvider.CUSTOM;
                 suffix = "_U";
-            } else if (googleJustPressed && config.enableGoogleItem) {
-                rp = ModConfig.TranslationProvider.GOOGLE;
+            } else if (googleJustPressed && config.api.enableGoogleItem) {
+                rp = TranslationProvider.GOOGLE;
                 suffix = "_G";
-            } else if (geminiJustPressed && config.enableGeminiItem) {
-                rp = ModConfig.TranslationProvider.GEMINI;
+            } else if (geminiJustPressed && config.api.enableGeminiItem) {
+                rp = TranslationProvider.GEMINI;
                 suffix = "_X";
-            } else if (groqJustPressed && config.enableGroqItem) {
-                rp = ModConfig.TranslationProvider.GROQ;
+            } else if (groqJustPressed && config.api.enableGroqItem) {
+                rp = TranslationProvider.GROQ;
                 suffix = "_C";
-            } else if (mistralJustPressed && config.enableMistralItem) {
-                rp = ModConfig.TranslationProvider.MISTRAL;
+            } else if (mistralJustPressed && config.api.enableMistralItem) {
+                rp = TranslationProvider.MISTRAL;
                 suffix = "_M";
-            } else if (openRouterJustPressed && config.enableOpenRouterItem) {
-                rp = ModConfig.TranslationProvider.OPENROUTER;
+            } else if (openRouterJustPressed && config.api.enableOpenRouterItem) {
+                rp = TranslationProvider.OPENROUTER;
                 suffix = "_O";
             }
             if (rp != null && !TOGGLED_THIS_TICK.contains(cacheKey + suffix)) {
@@ -2564,9 +2574,9 @@ public class NPCTranslatorClient implements ClientModInitializer {
         }
 
         // 若使用同一服务商翻译期间再次按下相同按键，则切换回原文
-        if (googleJustPressed && config.enableGoogleItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_G")) {
+        if (googleJustPressed && config.api.enableGoogleItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_G")) {
             TOGGLED_THIS_TICK.add(cacheKey + "_G");
-            if (isAlreadyTranslated && currentProvider == ModConfig.TranslationProvider.GOOGLE) {
+            if (isAlreadyTranslated && currentProvider == TranslationProvider.GOOGLE) {
                 // 再次按下相同按键 → 还原原文
                 ACTIVE_TRANSLATED_ITEMS.remove(cacheKey);
                 REVERTED_ITEMS.add(cacheKey);
@@ -2580,13 +2590,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 PENDING_ITEMS.remove(cacheKey);
                 REVERTED_ITEMS.remove(cacheKey);
                 ACTIVE_TRANSLATED_ITEMS.add(cacheKey);
-                TRANSLATED_PROVIDER_CACHE.put(cacheKey, ModConfig.TranslationProvider.GOOGLE);
-                triggerTranslation(tooltip, cacheKey, ModConfig.TranslationProvider.GOOGLE);
+                TRANSLATED_PROVIDER_CACHE.put(cacheKey, TranslationProvider.GOOGLE);
+                triggerTranslation(tooltip, cacheKey, TranslationProvider.GOOGLE);
             }
         }
-        if (geminiJustPressed && config.enableGeminiItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_X")) {
+        if (geminiJustPressed && config.api.enableGeminiItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_X")) {
             TOGGLED_THIS_TICK.add(cacheKey + "_X");
-            if (isAlreadyTranslated && currentProvider == ModConfig.TranslationProvider.GEMINI) {
+            if (isAlreadyTranslated && currentProvider == TranslationProvider.GEMINI) {
                 ACTIVE_TRANSLATED_ITEMS.remove(cacheKey);
                 REVERTED_ITEMS.add(cacheKey);
                 unrememberItem(tooltip);
@@ -2599,13 +2609,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 PENDING_ITEMS.remove(cacheKey);
                 REVERTED_ITEMS.remove(cacheKey);
                 ACTIVE_TRANSLATED_ITEMS.add(cacheKey);
-                TRANSLATED_PROVIDER_CACHE.put(cacheKey, ModConfig.TranslationProvider.GEMINI);
-                triggerTranslation(tooltip, cacheKey, ModConfig.TranslationProvider.GEMINI);
+                TRANSLATED_PROVIDER_CACHE.put(cacheKey, TranslationProvider.GEMINI);
+                triggerTranslation(tooltip, cacheKey, TranslationProvider.GEMINI);
             }
         }
-        if (groqJustPressed && config.enableGroqItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_C")) {
+        if (groqJustPressed && config.api.enableGroqItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_C")) {
             TOGGLED_THIS_TICK.add(cacheKey + "_C");
-            if (isAlreadyTranslated && currentProvider == ModConfig.TranslationProvider.GROQ) {
+            if (isAlreadyTranslated && currentProvider == TranslationProvider.GROQ) {
                 ACTIVE_TRANSLATED_ITEMS.remove(cacheKey);
                 REVERTED_ITEMS.add(cacheKey);
                 unrememberItem(tooltip);
@@ -2618,13 +2628,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 PENDING_ITEMS.remove(cacheKey);
                 REVERTED_ITEMS.remove(cacheKey);
                 ACTIVE_TRANSLATED_ITEMS.add(cacheKey);
-                TRANSLATED_PROVIDER_CACHE.put(cacheKey, ModConfig.TranslationProvider.GROQ);
-                triggerTranslation(tooltip, cacheKey, ModConfig.TranslationProvider.GROQ);
+                TRANSLATED_PROVIDER_CACHE.put(cacheKey, TranslationProvider.GROQ);
+                triggerTranslation(tooltip, cacheKey, TranslationProvider.GROQ);
             }
         }
-        if (mistralJustPressed && config.enableMistralItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_M")) {
+        if (mistralJustPressed && config.api.enableMistralItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_M")) {
             TOGGLED_THIS_TICK.add(cacheKey + "_M");
-            if (isAlreadyTranslated && currentProvider == ModConfig.TranslationProvider.MISTRAL) {
+            if (isAlreadyTranslated && currentProvider == TranslationProvider.MISTRAL) {
                 ACTIVE_TRANSLATED_ITEMS.remove(cacheKey);
                 REVERTED_ITEMS.add(cacheKey);
                 unrememberItem(tooltip);
@@ -2637,13 +2647,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 PENDING_ITEMS.remove(cacheKey);
                 REVERTED_ITEMS.remove(cacheKey);
                 ACTIVE_TRANSLATED_ITEMS.add(cacheKey);
-                TRANSLATED_PROVIDER_CACHE.put(cacheKey, ModConfig.TranslationProvider.MISTRAL);
-                triggerTranslation(tooltip, cacheKey, ModConfig.TranslationProvider.MISTRAL);
+                TRANSLATED_PROVIDER_CACHE.put(cacheKey, TranslationProvider.MISTRAL);
+                triggerTranslation(tooltip, cacheKey, TranslationProvider.MISTRAL);
             }
         }
-        if (openRouterJustPressed && config.enableOpenRouterItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_O")) {
+        if (openRouterJustPressed && config.api.enableOpenRouterItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_O")) {
             TOGGLED_THIS_TICK.add(cacheKey + "_O");
-            if (isAlreadyTranslated && currentProvider == ModConfig.TranslationProvider.OPENROUTER) {
+            if (isAlreadyTranslated && currentProvider == TranslationProvider.OPENROUTER) {
                 ACTIVE_TRANSLATED_ITEMS.remove(cacheKey);
                 REVERTED_ITEMS.add(cacheKey);
                 unrememberItem(tooltip);
@@ -2656,13 +2666,13 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 PENDING_ITEMS.remove(cacheKey);
                 REVERTED_ITEMS.remove(cacheKey);
                 ACTIVE_TRANSLATED_ITEMS.add(cacheKey);
-                TRANSLATED_PROVIDER_CACHE.put(cacheKey, ModConfig.TranslationProvider.OPENROUTER);
-                triggerTranslation(tooltip, cacheKey, ModConfig.TranslationProvider.OPENROUTER);
+                TRANSLATED_PROVIDER_CACHE.put(cacheKey, TranslationProvider.OPENROUTER);
+                triggerTranslation(tooltip, cacheKey, TranslationProvider.OPENROUTER);
             }
         }
-        if (customJustPressed && config.enableCustomItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_U")) {
+        if (customJustPressed && config.api.enableCustomItem && !TOGGLED_THIS_TICK.contains(cacheKey + "_U")) {
             TOGGLED_THIS_TICK.add(cacheKey + "_U");
-            if (isAlreadyTranslated && currentProvider == ModConfig.TranslationProvider.CUSTOM) {
+            if (isAlreadyTranslated && currentProvider == TranslationProvider.CUSTOM) {
                 ACTIVE_TRANSLATED_ITEMS.remove(cacheKey);
                 REVERTED_ITEMS.add(cacheKey);
                 unrememberItem(tooltip);
@@ -2675,8 +2685,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 PENDING_ITEMS.remove(cacheKey);
                 REVERTED_ITEMS.remove(cacheKey);
                 ACTIVE_TRANSLATED_ITEMS.add(cacheKey);
-                TRANSLATED_PROVIDER_CACHE.put(cacheKey, ModConfig.TranslationProvider.CUSTOM);
-                triggerTranslation(tooltip, cacheKey, ModConfig.TranslationProvider.CUSTOM);
+                TRANSLATED_PROVIDER_CACHE.put(cacheKey, TranslationProvider.CUSTOM);
+                triggerTranslation(tooltip, cacheKey, TranslationProvider.CUSTOM);
             }
         }
         if (revertJustPressed && !TOGGLED_THIS_TICK.contains(cacheKey + "_R")) {
@@ -2695,29 +2705,29 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 && ITEM_CACHE.get(cacheKey).stream().anyMatch(t -> t.getString().startsWith("⚠"));
 
         if (isTranslated) {
-            ModConfig.TranslationProvider provider = TRANSLATED_PROVIDER_CACHE.getOrDefault(cacheKey,
-                    ModConfig.TranslationProvider.CUSTOM);
+            TranslationProvider provider = TRANSLATED_PROVIDER_CACHE.getOrDefault(cacheKey,
+                    TranslationProvider.CUSTOM);
 
             // 未启用的服务商不在物品底部显示翻译标识（包括 Google 翻译）
             boolean providerEnabled = false;
             switch (provider) {
                 case GOOGLE:
-                    providerEnabled = config.enableGoogleItem;
+                    providerEnabled = config.api.enableGoogleItem;
                     break;
                 case GEMINI:
-                    providerEnabled = config.enableGeminiItem;
+                    providerEnabled = config.api.enableGeminiItem;
                     break;
                 case GROQ:
-                    providerEnabled = config.enableGroqItem;
+                    providerEnabled = config.api.enableGroqItem;
                     break;
                 case MISTRAL:
-                    providerEnabled = config.enableMistralItem;
+                    providerEnabled = config.api.enableMistralItem;
                     break;
                 case OPENROUTER:
-                    providerEnabled = config.enableOpenRouterItem;
+                    providerEnabled = config.api.enableOpenRouterItem;
                     break;
                 case CUSTOM:
-                    providerEnabled = config.enableCustomItem;
+                    providerEnabled = config.api.enableCustomItem;
                     break;
             }
 
@@ -2772,15 +2782,15 @@ public class NPCTranslatorClient implements ClientModInitializer {
                         tooltip.add(Component.empty());
                     if (aiAllowed())
                         tooltip.add(Component.translatable(
-                                provider == ModConfig.TranslationProvider.GOOGLE
+                                provider == TranslationProvider.GOOGLE
                                         ? "npctranslator.tooltip.translated.google"
-                                        : provider == ModConfig.TranslationProvider.GEMINI
+                                        : provider == TranslationProvider.GEMINI
                                                 ? "npctranslator.tooltip.translated.gemini"
-                                                : provider == ModConfig.TranslationProvider.MISTRAL
+                                                : provider == TranslationProvider.MISTRAL
                                                         ? "npctranslator.tooltip.translated.mistral"
-                                                        : provider == ModConfig.TranslationProvider.OPENROUTER
+                                                        : provider == TranslationProvider.OPENROUTER
                                                                 ? "npctranslator.tooltip.translated.openrouter"
-                                                                : provider == ModConfig.TranslationProvider.CUSTOM
+                                                                : provider == TranslationProvider.CUSTOM
                                                                         ? "npctranslator.tooltip.translated.custom"
                                                                         : "npctranslator.tooltip.translated.groq")
                                 .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
@@ -2808,27 +2818,27 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 ITEM_CACHE.get(cacheKey).forEach(tooltip::add);
             } catch (Exception ignored) {
             }
-        } else if (config.rememberTranslatedItems && !REVERTED_ITEMS.contains(cacheKey)
+        } else if (config.item.rememberTranslated && !REVERTED_ITEMS.contains(cacheKey)
                 && !ACTIVE_TRANSLATED_ITEMS.contains(cacheKey)
                 && rememberedProvider(tooltip) != null) {
             // 中文增强版：翻译过的物品（比如重新打开菜单后 key 变了）自动重新显示译文，结果主要来自词典
-            ModConfig.TranslationProvider remembered = rememberedProvider(tooltip);
+            TranslationProvider remembered = rememberedProvider(tooltip);
             ACTIVE_TRANSLATED_ITEMS.add(cacheKey);
             TRANSLATED_PROVIDER_CACHE.put(cacheKey, remembered);
             triggerTranslation(tooltip, cacheKey, remembered);
-        } else if ((config.autoTranslateItems || !aiAllowed()) && !REVERTED_ITEMS.contains(cacheKey)
+        } else if ((config.item.autoTranslate || !aiAllowed()) && !REVERTED_ITEMS.contains(cacheKey)
                 && !ACTIVE_TRANSLATED_ITEMS.contains(cacheKey)) {
             // 未启用 AI 时翻译完全本地且免费：自动翻译所有物品
             // 自动翻译物品逻辑
-            ModConfig.TranslationProvider autoProvider = config.autoItemProvider != null ? config.autoItemProvider
-                    : ModConfig.TranslationProvider.CUSTOM;
+            TranslationProvider autoProvider = config.api.autoItemProvider != null ? config.api.autoItemProvider
+                    : TranslationProvider.CUSTOM;
             ACTIVE_TRANSLATED_ITEMS.add(cacheKey);
             TRANSLATED_PROVIDER_CACHE.put(cacheKey, autoProvider);
             triggerTranslation(tooltip, cacheKey, autoProvider);
         }
 
         // 其余文本在后台线程加载期间，市场价格等行可在首次悬停时立即显示中文。
-        if (!isTranslated && config.usePhrasebook && ACTIVE_TRANSLATED_ITEMS.contains(cacheKey)
+        if (!isTranslated && config.item.usePhrasebook && ACTIVE_TRANSLATED_ITEMS.contains(cacheKey)
                 && !REVERTED_ITEMS.contains(cacheKey)) {
             for (int i = 0; i < tooltip.size(); i++) {
                 String level = OrderBookText.translate(ComponentFormatting.toFormattedString(tooltip.get(i)));
@@ -2861,12 +2871,12 @@ public class NPCTranslatorClient implements ClientModInitializer {
         return false;
     }
 
-    private static void forgetTooltipLines(List<Component> tooltip, ModConfig.TranslationProvider provider) {
+    private static void forgetTooltipLines(List<Component> tooltip, TranslationProvider provider) {
         for (Component line : tooltip) {
             String f = ComponentFormatting.toFormattedString(line).trim();
             if (f.isEmpty())
                 continue;
-            TranslationUtil.Template t = config.normalizeNumbers ? TranslationUtil.normalize(f)
+            TranslationUtil.Template t = config.api.normalizeNumbers ? TranslationUtil.normalize(f)
                     : TranslationUtil.Template.raw(f);
             TranslationDictionary.remove(t.text, provider.name());
         }
@@ -2875,24 +2885,24 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     private static void triggerTranslation(List<Component> tooltip, String cacheKey,
-            ModConfig.TranslationProvider provider) {
+            TranslationProvider provider) {
         if (PENDING_ITEMS.contains(cacheKey))
             return;
-        if (provider == ModConfig.TranslationProvider.GROQ
-                && (config.groqApiKey == null || config.groqApiKey.isEmpty())) {
+        if (provider == TranslationProvider.GROQ
+                && (config.api.groqApiKey == null || config.api.groqApiKey.isEmpty())) {
             ACTIVE_TRANSLATED_ITEMS.remove(cacheKey);
             ITEM_CACHE.put(cacheKey, List.of(Component.translatable("npctranslator.error.config")
                     .withStyle(ChatFormatting.RED, ChatFormatting.BOLD)));
             return;
         }
-        if (provider == ModConfig.TranslationProvider.GEMINI
-                && (config.geminiApiKey == null || config.geminiApiKey.isEmpty())) {
+        if (provider == TranslationProvider.GEMINI
+                && (config.api.geminiApiKey == null || config.api.geminiApiKey.isEmpty())) {
             ACTIVE_TRANSLATED_ITEMS.remove(cacheKey);
             ITEM_CACHE.put(cacheKey, List.of(Component.translatable("npctranslator.error.config")
                     .withStyle(ChatFormatting.RED, ChatFormatting.BOLD)));
             return;
         }
-        if (provider == ModConfig.TranslationProvider.CUSTOM && !isCustomConfigured() && aiAllowed()) {
+        if (provider == TranslationProvider.CUSTOM && !isCustomConfigured() && aiAllowed()) {
             ACTIVE_TRANSLATED_ITEMS.remove(cacheKey);
             ITEM_CACHE.put(cacheKey, List.of(Component.translatable("npctranslator.error.custom_config")
                     .withStyle(ChatFormatting.RED, ChatFormatting.BOLD)));
@@ -2902,8 +2912,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
         PENDING_ITEMS.add(cacheKey);
 
         String langCode = getEffectiveLanguageCode();
-        String targetLang = config.useGameLanguage ? ("the language for locale code: " + langCode)
-                : config.targetLanguage.englishName;
+        String targetLang = config.general.useGameLanguage ? ("the language for locale code: " + langCode)
+                : config.general.targetLanguage.englishName;
 
         // 在主线程先拷贝提示框快照，防止异步遍历期间主线程修改提示框（如追加快捷提示）引发 ConcurrentModificationException。
         List<Component> tooltipSnapshot = new ArrayList<>(tooltip);
@@ -2920,7 +2930,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
                 // 0) 短语库 / 附魔列表优先；折行描述句在送往 AI 前先拼接为整句。
                 boolean forceAi = FORCE_AI_ITEMS.remove(cacheKey);
-                ItemLines.Plan plan = ItemLines.plan(allLinesOriginal, config.usePhrasebook && !forceAi);
+                ItemLines.Plan plan = ItemLines.plan(allLinesOriginal, config.item.usePhrasebook && !forceAi);
 
                 // 1) 仅翻译从未见过的模板（数字已替换为 {n}）。
                 LinkedHashSet<String> missingSet = new LinkedHashSet<>();
@@ -2982,7 +2992,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         CompletableFuture.runAsync(task);
     }
 
-    private static void rememberItem(String firstLine, ModConfig.TranslationProvider provider) {
+    private static void rememberItem(String firstLine, TranslationProvider provider) {
         String key = itemNameKey(firstLine);
         if (key == null || provider == null)
             return;
@@ -3003,8 +3013,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
     }
 
     /** 通过去数字模板从词典查询单行译文，未命中返回 null。 */
-    private static String templateTranslation(String formatted, ModConfig.TranslationProvider provider) {
-        if (formatted.isEmpty() || provider == null || !config.normalizeNumbers)
+    private static String templateTranslation(String formatted, TranslationProvider provider) {
+        if (formatted.isEmpty() || provider == null || !config.api.normalizeNumbers)
             return null;
         TranslationUtil.Template t = TranslationUtil.normalize(formatted);
         if (!t.hasNumbers())
@@ -3020,7 +3030,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
      * 在后台异步翻译并补充到该物品的行映射表中。
      */
     private static void translateExtraLines(String cacheKey, List<String> lines,
-            ModConfig.TranslationProvider provider) {
+            TranslationProvider provider) {
         Map<String, List<Component>> lineMap = ITEM_LINE_MAP.get(cacheKey);
         if (lineMap == null || lineMap.size() > 400)
             return;
@@ -3040,19 +3050,19 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 String providerName = dictNs(provider, menu);
                 MENU_CONTEXT.set(menu);
                 String langCode = getEffectiveLanguageCode();
-                String targetLang = config.useGameLanguage ? ("the language for locale code: " + langCode)
-                        : config.targetLanguage.englishName;
+                String targetLang = config.general.useGameLanguage ? ("the language for locale code: " + langCode)
+                        : config.general.targetLanguage.englishName;
                 Map<String, String> done = new HashMap<>();
                 List<String> missing = new ArrayList<>();
                 for (String line : todo) {
-                    String fixedTr = config.usePhrasebook ? PhraseBook.translate(line) : null;
+                    String fixedTr = config.item.usePhrasebook ? PhraseBook.translate(line) : null;
                     if (fixedTr == null)
                         fixedTr = EnchantHints.translateList(line);
                     if (fixedTr != null) {
                         done.put(line, fixedTr);
                         continue;
                     }
-                    TranslationUtil.Template t = config.normalizeNumbers ? TranslationUtil.normalize(line)
+                    TranslationUtil.Template t = config.api.normalizeNumbers ? TranslationUtil.normalize(line)
                             : TranslationUtil.Template.raw(line);
                     String tr = dictGet(t.text, provider, menu);
                     if (tr != null && !tr.isEmpty())
@@ -3075,7 +3085,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     for (String line : todo) {
                         if (done.containsKey(line))
                             continue;
-                        TranslationUtil.Template t = config.normalizeNumbers ? TranslationUtil.normalize(line)
+                        TranslationUtil.Template t = config.api.normalizeNumbers ? TranslationUtil.normalize(line)
                                 : TranslationUtil.Template.raw(line);
                         String tr = dictGet(t.text, provider, menu);
                         if (tr != null && !tr.isEmpty())
@@ -3103,7 +3113,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         });
     }
 
-    private static ModConfig.TranslationProvider rememberedProvider(List<Component> tooltip) {
+    private static TranslationProvider rememberedProvider(List<Component> tooltip) {
         if (tooltip == null || tooltip.isEmpty())
             return null;
         String key = itemNameKey(ComponentFormatting.toFormattedString(tooltip.get(0)));
@@ -3111,7 +3121,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         if (v == null)
             return null;
         try {
-            return ModConfig.TranslationProvider.valueOf(v);
+            return TranslationProvider.valueOf(v);
         } catch (Exception e) {
             return null;
         }
@@ -3124,7 +3134,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         String f = firstLine.trim();
         if (f.isEmpty())
             return null;
-        return config.normalizeNumbers ? TranslationUtil.normalize(f).text : f;
+        return config.api.normalizeNumbers ? TranslationUtil.normalize(f).text : f;
     }
 
     /** 物品提示框最底部的快捷键提示。 */
@@ -3177,11 +3187,11 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     /** 在已翻译的物品名称下方显示英文原名与社区别称（如 "Hyperion · 别称 神剑 / Hype"）。 */
     private static void appendNameSubtitle(ItemStack stack, List<Component> tooltip) {
-        ModConfig.EnchantHintMode mode = config.nameSubtitleMode != null ? config.nameSubtitleMode
-                : ModConfig.EnchantHintMode.ALWAYS;
-        if (mode == ModConfig.EnchantHintMode.OFF || tooltip.isEmpty())
+        EnchantHintMode mode = config.item.nameSubtitleMode != null ? config.item.nameSubtitleMode
+                : EnchantHintMode.ALWAYS;
+        if (mode == EnchantHintMode.OFF || tooltip.isEmpty())
             return;
-        if (mode == ModConfig.EnchantHintMode.SHIFT && !isShiftDown())
+        if (mode == EnchantHintMode.SHIFT && !isShiftDown())
             return;
         try {
             String en = TranslationUtil.stripColorCodes(ComponentFormatting.toFormattedString(stack.getHoverName()))
@@ -3208,11 +3218,11 @@ public class NPCTranslatorClient implements ClientModInitializer {
     // ── 中文增强版：附魔副标题 ─────────────────────────────────────────
     /** 将每条附魔的说明副标题紧贴插入到对应附魔行下方。 */
     private static void appendEnchantHints(List<Component> tooltip) {
-        ModConfig.EnchantHintMode mode = config.enchantHintMode != null ? config.enchantHintMode
-                : ModConfig.EnchantHintMode.SHIFT;
-        if (mode == ModConfig.EnchantHintMode.OFF)
+        EnchantHintMode mode = config.item.enchantHintMode != null ? config.item.enchantHintMode
+                : EnchantHintMode.SHIFT;
+        if (mode == EnchantHintMode.OFF)
             return;
-        boolean show = mode == ModConfig.EnchantHintMode.ALWAYS || isShiftDown();
+        boolean show = mode == EnchantHintMode.ALWAYS || isShiftDown();
         List<EnchantHints.Entry> seen = new ArrayList<>();
         int lastEnchantLine = -1;
         for (int i = 0; i < tooltip.size(); i++) {
@@ -3277,11 +3287,11 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     private static List<Component> processRenderedTooltip0(List<Component> components) {
         collectRenderedTooltip(components);
-        if (config == null || !config.enabled || components == null || components.isEmpty())
+        if (config == null || !config.general.enabled || components == null || components.isEmpty())
             return components;
         boolean processed = PROCESSED_TOOLTIPS.containsKey(components);
         List<Component> out = components;
-        if (config.translateModTooltips) {
+        if (config.item.translateModTooltips) {
             Set<String> known = System.currentTimeMillis() - lastItemLinesAt < 250 ? lastItemLines
                     : Collections.emptySet();
             if (ModLog.isDebugMode()) {

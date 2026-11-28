@@ -2,164 +2,60 @@ package com.npctranslator.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.npctranslator.LocalRules;
+import com.npctranslator.config.section.ApiConfig;
+import com.npctranslator.config.section.ChatBubbleConfig;
+import com.npctranslator.config.section.ChatConfig;
+import com.npctranslator.config.section.GeneralConfig;
+import com.npctranslator.config.section.HudConfig;
+import com.npctranslator.config.section.ItemConfig;
+import com.npctranslator.config.section.TtsConfig;
 import com.npctranslator.log.ModLog;
-import com.npctranslator.engine.TranslationEngine;
 
 import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
+/**
+ * 模组运行配置根对象：按功能划分为 7 个独立分区，支持从旧版扁平 JSON 自动升级迁移。
+ */
 public class ModConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-
+    /** 默认系统提示词（外置自 {@code defaults/local_rules.json}）。 */
+    public static final String DEFAULT_CUSTOM_PROMPT = LocalRules.DEFAULT_CUSTOM_PROMPT;
+    /** 全局生效的配置实例。 */
     public static ModConfig INSTANCE = new ModConfig();
 
-    public boolean hasSeenWelcomeScreen = false;
+    public GeneralConfig general = new GeneralConfig();
+    public ApiConfig api = new ApiConfig();
+    public ChatConfig chat = new ChatConfig();
+    public ItemConfig item = new ItemConfig();
+    public HudConfig hud = new HudConfig();
+    public TtsConfig tts = new TtsConfig();
+    public ChatBubbleConfig chatBubble = new ChatBubbleConfig();
 
-    public boolean enabled = true;
-
-    /** 中文增强版：进服时检查 GitHub 上有没有新版本 */
-    public boolean checkUpdates = true;
-    public TranslationProvider chatTranslationProvider = TranslationProvider.CUSTOM;
-    public boolean enableGoogleItem = false;
-    public boolean enableGeminiItem = false;
-    public boolean enableGroqItem = false;
-    public boolean enableMistralItem = false;
-    public boolean enableOpenRouterItem = false;
-    public boolean autoFallbackOnLimit = false;
-
-    /** 中文增强版：自定义 API 的服务商预设（选了会自动填 Base URL 和模型名） */
-    public ApiPreset customPreset = ApiPreset.CUSTOM;
-    public String groqApiKey = "";
-    public String geminiApiKey = "";
-
-    public String mistralApiKey = "";
-    public MistralModel mistralModel = MistralModel.MISTRAL_LARGE_2512;
-
-    public String openRouterApiKey = "";
-    public OpenRouterModel openRouterModel = OpenRouterModel.OPENROUTER_FREE;
-    public GroqModel groqModel = GroqModel.LLAMA_3_3_70B;
-    public GeminiModel geminiModel = GeminiModel.GEMINI_2_5_FLASH;
-    public boolean useGameLanguage = true;
-    public TranslationLanguage targetLanguage = TranslationLanguage.TURKISH;
-
-    /** 聊天输入框末尾加三个空格时触发翻译的目标语言。 */
-    public TranslationLanguage chatInputTargetLanguage = TranslationLanguage.ENGLISH;
-    public boolean autoTranslateChat = false;
-    public boolean onlyTranslateNpcChat = true;
-    public boolean showTranslateButton = true;
-    public ButtonPosition buttonPosition = ButtonPosition.START;
-    public boolean autoTranslateItems = false;
-
-    /** 中文增强版：打开菜单时在后台把整页物品一次翻完 */
-    public boolean autoTranslatePage = false;
-
-    /** 中文增强版：把游戏内未翻译与已翻译的文本记录到 config/npcTranslator/text.tsv，用来补术语表 */
-    public boolean collectMenuText = true;
-
-    /** 曾经翻译过的物品在后续再次打开（如重开菜单）时自动显示译文。 */
-    public boolean rememberTranslatedItems = true;
-
-    // ── 中文增强版新增 ─────────────────────────────────────────────
-    public static final String DEFAULT_CUSTOM_PROMPT =
-            "The text comes from Hypixel SkyBlock, a Minecraft MMORPG server. "
-          + "Translate naturally for players. Keep SkyBlock proper nouns consistent: item names, reforges, enchantments, "
-          + "pets, mobs, bosses, slayers, dungeons floors, NPC names, locations, collections and skill names. "
-          + "If you are not sure about the standard translation of such a proper noun, keep the original English name. "
-          + "Keep stat names short (e.g. Strength, Crit Damage, Mana) in their common community translation.";
-
-    /** OpenAI 兼容接口地址，例如 https://api.deepseek.com/v1 */
-    public String customBaseUrl = "";
-    public String customApiKey = "";
-    public String customModel = "";
-
-    /** 小于 0 表示不发送 temperature 参数（部分推理模型要求不传此参数）。 */
-    public float customTemperature = 0.3f;
-    public int customTimeoutSeconds = 60;
-    public TranslationEngine.ConcurrencyMode concurrencyMode = TranslationEngine.ConcurrencyMode.FIXED;
-    public int translationConcurrency = 3;
-    public TranslationEngine.BackoffMode timeoutBackoffMode = TranslationEngine.BackoffMode.FIXED;
-    public int timeoutRetries = 2;
-    public int timeoutBackoffMillis = 2000;
-    public boolean enableCustomItem = true;
-
-    /** 附加到所有 AI 服务商系统 Prompt 末尾的额外上下文。 */
-    public String customPrompt = DEFAULT_CUSTOM_PROMPT;
-
-    /** 将 config/npcTranslator/glossary.json 中命中的术语注入 Prompt。 */
-    public boolean useGlossary = true;
-
-    /** 缓存与翻译前将动态数字替换为 {0}、{1}... 占位符。 */
-    public boolean normalizeNumbers = true;
-
-    /** 原模组会在每次断线时清空词典；现改为可选开关。 */
-    public boolean clearDictOnDisconnect = false;
-
-    /** “自动翻译物品”使用的服务商（原版硬编码为 Google）。 */
-    public TranslationProvider autoItemProvider = TranslationProvider.CUSTOM;
-
-    /** 启用来自 config/npcTranslator/phrasebook.json 的固定句式翻译（不请求 API）。 */
-    public boolean usePhrasebook = true;
-
-    /** 替换存在固定译文的聊天系统消息与 NPC 对话。 */
-    public boolean fixedChatTranslation = true;
-
-    /** 词典中已存有译文的聊天消息自动显示中文。 */
-    public boolean autoShowStoredChat = true;
-
-    /** 翻译记分板侧边栏。 */
-    public boolean translateSidebar = true;
-
-    /** 翻译切换物品时快捷栏上方显示的物品名称。 */
-    public boolean translateHeldItemName = true;
-
-    /** 翻译世界悬浮文本：NPC 名称/副标题、全息文字、TextDisplay。 */
-    public boolean translateWorldText = true;
-
-    /** 翻译其他模组添加到提示框的行（价格等）以及按钮/组件悬停提示。 */
-    public boolean translateModTooltips = true;
-
-    /** 物品提示框中每条附魔下方的灰色副标题（"中文名 English - 功能说明"）。 */
-    public EnchantHintMode enchantHintMode = EnchantHintMode.SHIFT;
-
-    /** 译文来源：仅校对表 / 校对表 + 社区语料 / 再加 AI */
-    public TranslationSource translationSource = TranslationSource.TABLE_ONLY;
-
-    /** 物品名下方显示英文原名与社区别称 */
-    public EnchantHintMode nameSubtitleMode = EnchantHintMode.ALWAYS;
-
-    /** 允许将尚无已知译文的侧边栏行或物品名称发送给 AI 翻译。 */
-    public boolean hudUseAI = true;
-
-    public boolean enableTts = false;
-    public TtsMode ttsMode = TtsMode.NPC_ONLY;
-    public TtsEngine ttsEngine = TtsEngine.GOOGLE_TTS;
-    public float ttsSpeed = 1.0f;
-    public float ttsPitch = 1.0f;
-
-    // 聊天气泡
-    public boolean enableChatBubbles = true;
-    public int chatBubbleDuration = 6;
-    public boolean chatBubbleNpcOnly = true;
-    public int chatBubbleMaxDistance = 16;
-
+    /** 从默认配置路径加载并校验；若发现旧版扁平配置格式则自动升级并回写磁盘。 */
     public static void load() {
-        if (Files.exists(ModPaths.CONFIG)) {
-            try (Reader reader = Files.newBufferedReader(ModPaths.CONFIG, StandardCharsets.UTF_8)) {
-                INSTANCE = GSON.fromJson(reader, ModConfig.class);
-                if (INSTANCE == null) {
-                    INSTANCE = new ModConfig();
-                } else {
-                    INSTANCE.validate();
-                }
-            } catch (Exception e) {
-                ModLog.CONFIG.error("加载配置文件失败，将使用默认配置", e);
-                INSTANCE = new ModConfig();
+        if (!Files.exists(ModPaths.CONFIG)) return;
+        try (Reader reader = Files.newBufferedReader(ModPaths.CONFIG, StandardCharsets.UTF_8)) {
+            ParseResult result = parse(reader);
+            INSTANCE = result.config();
+            if (result.migrated()) {
+                ModLog.CONFIG.info("检测到旧版扁平配置格式，已自动升级为分组结构并回写 {}",
+                        ModPaths.displayPath(ModPaths.CONFIG));
+                save();
             }
+        } catch (Exception e) {
+            ModLog.CONFIG.error("加载配置文件失败，将使用默认配置", e);
+            INSTANCE = new ModConfig();
         }
     }
 
+    /** 校验并保存当前配置到 {@link ModPaths#CONFIG}。 */
     public static void save() {
         if (INSTANCE != null) {
             INSTANCE.validate();
@@ -172,316 +68,45 @@ public class ModConfig {
         }
     }
 
+    /** 从任意字符流解析配置（兼容新版分组格式与旧版扁平格式），不触发磁盘与 FabricLoader 依赖。 */
+    public static ParseResult parse(Reader reader) {
+        JsonElement element = JsonParser.parseReader(reader);
+        if (element == null || !element.isJsonObject()) {
+            ModConfig fallback = new ModConfig();
+            fallback.validate();
+            return new ParseResult(fallback, false);
+        }
+        JsonObject root = element.getAsJsonObject();
+        if (LegacyConfigMigrator.isLegacyFlatJson(root)) {
+            return new ParseResult(LegacyConfigMigrator.fromFlatJson(root), true);
+        }
+        ModConfig parsed = GSON.fromJson(root, ModConfig.class);
+        if (parsed == null) {
+            parsed = new ModConfig();
+        }
+        parsed.validate();
+        return new ParseResult(parsed, false);
+    }
+
+    /** 兜底所有分区的非空实例，并逐一校验各分区字段约束。 */
     public void validate() {
-        // 中文增强版：只用国内能直连的自定义（OpenAI 兼容）接口；Google / Gemini / Groq / Mistral / OpenRouter 不再使用
-        chatTranslationProvider = TranslationProvider.CUSTOM;
-        autoItemProvider = TranslationProvider.CUSTOM;
-        enableGoogleItem = false;
-        enableGeminiItem = false;
-        enableGroqItem = false;
-        enableMistralItem = false;
-        enableOpenRouterItem = false;
-        enableCustomItem = true;
-        autoFallbackOnLimit = false;
-        if (customPreset == null) customPreset = ApiPreset.CUSTOM;
-        if (translationSource == null) translationSource = TranslationSource.TABLE_ONLY;
-        if (nameSubtitleMode == null) nameSubtitleMode = EnchantHintMode.ALWAYS;
-        if (mistralModel == null) mistralModel = MistralModel.MISTRAL_LARGE_2512;
-        if (openRouterModel == null) openRouterModel = OpenRouterModel.OPENROUTER_FREE;
-        if (groqModel == null) groqModel = GroqModel.LLAMA_3_3_70B;
-        if (geminiModel == null) geminiModel = GeminiModel.GEMINI_2_5_FLASH;
-        if (targetLanguage == null) targetLanguage = TranslationLanguage.TURKISH;
-        if (chatInputTargetLanguage == null) chatInputTargetLanguage = TranslationLanguage.ENGLISH;
-        if (ttsMode == null) ttsMode = TtsMode.NPC_ONLY;
-        if (ttsEngine == null) ttsEngine = TtsEngine.GOOGLE_TTS;
-        if (ttsSpeed <= 0.1f) ttsSpeed = 1.0f;
-        if (ttsPitch <= 0.1f) ttsPitch = 1.0f;
-        if (buttonPosition == null) buttonPosition = ButtonPosition.START;
-        if (chatBubbleDuration <= 0) chatBubbleDuration = 6;
-        if (chatBubbleMaxDistance <= 0) chatBubbleMaxDistance = 16;
-        if (customBaseUrl == null) customBaseUrl = "";
-        if (customApiKey == null) customApiKey = "";
-        if (customModel == null) customModel = "";
-        if (customPrompt == null) customPrompt = DEFAULT_CUSTOM_PROMPT;
-        if (customTimeoutSeconds < 5) customTimeoutSeconds = 60;
-        if (concurrencyMode == null) concurrencyMode = TranslationEngine.ConcurrencyMode.FIXED;
-        if (timeoutBackoffMode == null) timeoutBackoffMode = TranslationEngine.BackoffMode.FIXED;
-        translationConcurrency = Math.max(1, Math.min(32, translationConcurrency));
-        timeoutRetries = Math.max(0, Math.min(5, timeoutRetries));
-        timeoutBackoffMillis = Math.max(100, Math.min(60000, timeoutBackoffMillis));
+        if (general == null) general = new GeneralConfig();
+        if (api == null) api = new ApiConfig();
+        if (chat == null) chat = new ChatConfig();
+        if (item == null) item = new ItemConfig();
+        if (hud == null) hud = new HudConfig();
+        if (tts == null) tts = new TtsConfig();
+        if (chatBubble == null) chatBubble = new ChatBubbleConfig();
+
+        general.validate();
+        api.validate();
+        chat.validate();
+        item.validate();
+        hud.validate();
+        tts.validate();
+        chatBubble.validate();
     }
 
-    /** 中文增强版：译文从哪里来 */
-    public enum TranslationSource {
-        TABLE_ONLY("npctranslator.config.source.table"),
-        TABLE_AND_CORPUS("npctranslator.config.source.table_corpus"),
-        FULL("npctranslator.config.source.full");
-
-        public final String key;
-
-        TranslationSource(String key) {
-            this.key = key;
-        }
-    }
-
-    public enum EnchantHintMode {
-        OFF("npctranslator.config.enchant_hint.off"),
-        SHIFT("npctranslator.config.enchant_hint.shift"),
-        ALWAYS("npctranslator.config.enchant_hint.always");
-
-        public final String key;
-
-        EnchantHintMode(String key) {
-            this.key = key;
-        }
-    }
-
-    public enum ButtonPosition {
-        START("npctranslator.config.button_position.start"),
-        END("npctranslator.config.button_position.end");
-
-        public final String key;
-
-        ButtonPosition(String key) {
-            this.key = key;
-        }
-
-        @Override
-        public String toString() {
-            return key;
-        }
-    }
-
-    public enum TtsMode {
-        NPC_ONLY("npctranslator.config.tts.mode.npc_only"),
-        ALL_CHAT("npctranslator.config.tts.mode.all_chat"),
-        TRANSLATED_ONLY("npctranslator.config.tts.mode.translated_only");
-
-        public final String key;
-
-        TtsMode(String key) {
-            this.key = key;
-        }
-
-        @Override
-        public String toString() {
-            return key;
-        }
-    }
-
-    public enum TtsEngine {
-        GOOGLE_TTS("npctranslator.config.tts.engine.google");
-
-        public final String key;
-
-        TtsEngine(String key) {
-            this.key = key;
-        }
-
-        @Override
-        public String toString() {
-            return key;
-        }
-    }
-
-    /** 国内能直连的 OpenAI 兼容服务商。模型名会随服务商更新，以服务商文档为准。 */
-    public enum ApiPreset {
-        DEEPSEEK("DeepSeek 深度求索", "https://api.deepseek.com/v1", "deepseek-flash", "https://platform.deepseek.com/api_keys"),
-        QWEN("阿里云百炼（通义千问）", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "https://bailian.console.aliyun.com/"),
-        ZHIPU("智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-5.3", "https://bigmodel.cn/"),
-        KIMI("Kimi 月之暗面", "https://api.moonshot.cn/v1", "kimi-k2.6", "https://platform.moonshot.cn/"),
-        SILICONFLOW("硅基流动", "https://api.siliconflow.cn/v1", "deepseek-ai/DeepSeek-V3", "https://cloud.siliconflow.cn/"),
-        VOLCENGINE("火山方舟（豆包）", "https://ark.cn-beijing.volces.com/api/v3", "", "https://console.volcengine.com/ark"),
-        CUSTOM("其他 / 中转站（手动填写）", "", "", "");
-
-        public final String displayName, baseUrl, model, keyPage;
-
-        ApiPreset(String displayName, String baseUrl, String model, String keyPage) {
-            this.displayName = displayName;
-            this.baseUrl = baseUrl;
-            this.model = model;
-            this.keyPage = keyPage;
-        }
-
-        @Override
-        public String toString() { return displayName; }
-    }
-
-    public enum TranslationProvider {
-        GOOGLE("Google Translate"),
-        GEMINI("Gemini AI"),
-        GROQ("Groq AI"),
-        MISTRAL("Mistral AI"),
-        OPENROUTER("OpenRouter AI"),
-        CUSTOM("Custom API (OpenAI-compatible)");
-
-        public final String displayName;
-
-        TranslationProvider(String displayName) {
-            this.displayName = displayName;
-        }
-
-        @Override
-        public String toString() {
-            return displayName;
-        }
-    }
-
-    public enum GroqModel {
-        LLAMA_3_3_70B("llama-3.3-70b-versatile", "Llama 3.3 70B", "30 RPM | 1K/day | Balanced & Powerful | Recommended"),
-        LLAMA_3_1_8B("llama-3.1-8b-instant", "Llama 3.1 8B", "30 RPM | 14.4K/day | Fastest | High Volume"),
-        LLAMA_4_SCOUT("meta-llama/llama-4-scout-17b-16e-instruct", "Llama 4 Scout 17B", "30 RPM | 1K/day | Latest Llama 4"),
-        QWEN3_32B("qwen/qwen3-32b", "Qwen3 32B ⭐", "60 RPM | 1K/day | Highest RPM | Multilingual"),
-        QWEN3_6_27B("qwen/qwen3.6-27b", "Qwen3.6 27B", "30 RPM | 1K/day | Latest Qwen3"),
-        GPT_OSS_120B("openai/gpt-oss-120b", "GPT OSS 120B", "30 RPM | 1K/day | Largest OSS model"),
-        GPT_OSS_20B("openai/gpt-oss-20b", "GPT OSS 20B", "30 RPM | 1K/day | OpenAI Open-Weight"),
-        COMPOUND("groq/compound", "Groq Compound", "30 RPM | 250/day | 70K TPM | No token limit"),
-        COMPOUND_MINI("groq/compound-mini", "Groq Compound Mini", "30 RPM | 250/day | 70K TPM | Fast"),
-        ALLAM_2_7B("allam-2-7b", "Allam 2 7B", "30 RPM | 7K/day | Multilingual Arabic Focus");
-
-        public final String modelId;
-        public final String displayName;
-        public final String description;
-
-        GroqModel(String modelId, String displayName, String description) {
-            this.modelId = modelId;
-            this.displayName = displayName;
-            this.description = description;
-        }
-
-        @Override
-        public String toString() {
-            return displayName;
-        }
-    }
-
-    public enum GeminiModel {
-        GEMINI_2_5_FLASH("gemini-2.5-flash", "Gemini 2.5 Flash", "Fast & Smart | Reasoning | Recommended"),
-        GEMINI_2_5_PRO("gemini-2.5-pro", "Gemini 2.5 Pro", "Most Powerful | Reasoning | Slower"),
-        GEMINI_2_0_FLASH("gemini-2.0-flash", "Gemini 2.0 Flash", "Fast & Versatile | Stable"),
-        GEMINI_2_0_FLASH_001("gemini-2.0-flash-001", "Gemini 2.0 Flash 001", "Stable 001 | Production Ready"),
-        GEMINI_2_0_FLASH_LITE("gemini-2.0-flash-lite", "Gemini 2.0 Flash-Lite ∞", "Unlimited RPM | Lightest | Ideal for Free Tier"),
-        GEMINI_2_0_PRO_EXP("gemini-2.0-pro-exp-02-05", "Gemini 2.0 Pro Exp", "Experimental Pro | High Quality"),
-        GEMINI_2_0_FLASH_THINKING("gemini-2.0-flash-thinking-exp-01-21", "Gemini 2.0 Flash Thinking", "Experimental Flash Thinking");
-
-        public final String modelId;
-        public final String displayName;
-        public final String description;
-
-        GeminiModel(String modelId, String displayName, String description) {
-            this.modelId = modelId;
-            this.displayName = displayName;
-            this.description = description;
-        }
-
-        @Override
-        public String toString() {
-            return displayName;
-        }
-    }
-
-    public enum MistralModel {
-        MISTRAL_LARGE_2512("mistral-large-2512", "Mistral Large 2512", "Smartest model | Free tier (low TPS)"),
-        MISTRAL_MEDIUM_LATEST("mistral-medium-latest", "Mistral Medium Latest", "Balanced model | Free tier"),
-        MISTRAL_SMALL_2603("mistral-small-2603", "Mistral Small 2603", "Fast and effective | Free tier"),
-        OPEN_MISTRAL_NEMO("open-mistral-nemo", "Open Mistral Nemo", "Open source model | Free tier"),
-        MINISTRAL_3B_2512("ministral-3b-2512", "Ministral 3B 2512", "Ultra fast model | High TPS limit"),
-        MINISTRAL_8B_2512("ministral-8b-2512", "Ministral 8B 2512", "Fast small model | High TPS limit"),
-        MINISTRAL_14B_2512("ministral-14b-2512", "Ministral 14B 2512", "Medium model"),
-        CODESTRAL_2508("codestral-2508", "Codestral 2508", "Code focused model"),
-        MAGISTRAL_MEDIUM_2509("magistral-medium-2509", "Magistral Medium 2509", "Magistral model"),
-        MAGISTRAL_SMALL_2509("magistral-small-2509", "Magistral Small 2509", "Magistral small model"),
-        DEVSTRAL_2512("devstral-2512", "Devstral 2512", "Developer model"),
-        LABS_LEANSTRAL_1_5_1("labs-leanstral-1-5-1", "Labs Leanstral", "Experimental model");
-
-        public final String modelId;
-        public final String displayName;
-        public final String description;
-
-        MistralModel(String modelId, String displayName, String description) {
-            this.modelId = modelId;
-            this.displayName = displayName;
-            this.description = description;
-        }
-
-        @Override
-        public String toString() {
-            return displayName;
-        }
-    }
-
-    public enum OpenRouterModel {
-        OPENROUTER_FREE("openrouter/free", "OpenRouter Auto (Free)", "Free | Auto selects available model"),
-        NEMOTRON_3_ULTRA("nvidia/nemotron-3-ultra-550b-a55b:free", "Nemotron 3 Ultra 550B", "Free | NVIDIA huge model"),
-        NEMOTRON_3_SUPER("nvidia/nemotron-3-super-120b-a12b:free", "Nemotron 3 Super 120B", "Free | NVIDIA powerful model"),
-        NEMOTRON_3_NANO("nvidia/nemotron-3-nano-30b-a3b:free", "Nemotron 3 Nano 30B", "Free | NVIDIA fast model"),
-        NEMOTRON_3_NANO_OMNI("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "Nemotron 3 Nano Omni", "Free | Reasoning model"),
-        NEMOTRON_NANO_12B_VL("nvidia/nemotron-nano-12b-v2-vl:free", "Nemotron Nano 12B VL", "Free"),
-        NEMOTRON_NANO_9B("nvidia/nemotron-nano-9b-v2:free", "Nemotron Nano 9B", "Free"),
-        NEMOTRON_3_5_SAFETY("nvidia/nemotron-3.5-content-safety:free", "Nemotron 3.5 Safety", "Free"),
-        LAGUNA_M1("poolside/laguna-m1:free", "Laguna M1", "Free | Poolside model"),
-        LAGUNA_XS_2("poolside/laguna-xs-2:free", "Laguna XS 2", "Free"),
-        LAGUNA_XS_2_1("poolside/laguna-xs-2.1:free", "Laguna XS 2.1", "Free"),
-        NORTH_MINI("cohere/north-mini:free", "Cohere North Mini", "Free | Cohere fast model"),
-        GPT_OSS_120B("openai/gpt-oss-120b:free", "GPT OSS 120B", "Free"),
-        GPT_OSS_20B("openai/gpt-oss-20b:free", "GPT OSS 20B", "Free"),
-        GEMMA_4_31B("google/gemma-4-31b-it:free", "Gemma 4 31B IT", "Free | Google Gemma"),
-        GEMMA_4_26B("google/gemma-4-26b-a4b-it:free", "Gemma 4 26B", "Free"),
-        LFM_2_5_THINKING("liquid/lfm-2.5-1.2b-thinking:free", "Liquid LFM 2.5 Thinking", "Free"),
-        LFM_2_5_1_2B("liquid/lfm-2.5-1.2b:free", "Liquid LFM 2.5 1.2B", "Free"),
-        QWEN3_NEXT_80B("qwen/qwen3-next-80b-a3b-instruct:free", "Qwen3 Next 80B", "Free"),
-        QWEN3_CODER_480B("qwen/qwen3-coder-480b-a35b-instruct:free", "Qwen3 Coder 480B", "Free | Giant Qwen model"),
-        LLAMA_3_3_70B("meta-llama/llama-3.3-70b-instruct:free", "Llama 3.3 70B", "Free | Powerful Meta model"),
-        LLAMA_3_2_3B("meta-llama/llama-3.2-3b-instruct:free", "Llama 3.2 3B", "Free"),
-        HERMES_3_405B("nousresearch/hermes-3-llama-3.1-405b:free", "Hermes 3 405B", "Free | Giant Hermes model"),
-        DOLPHIN_MISTRAL("cognitivecomputations/dolphin-mistral-24b-venice-edition:free", "Dolphin Mistral 24B", "Free");
-
-        public final String modelId;
-        public final String displayName;
-        public final String description;
-
-        OpenRouterModel(String modelId, String displayName, String description) {
-            this.modelId = modelId;
-            this.displayName = displayName;
-            this.description = description;
-        }
-
-        @Override
-        public String toString() {
-            return displayName;
-        }
-    }
-
-    public enum TranslationLanguage {
-        TURKISH("tr", "Turkish (Türkçe)"),
-        ENGLISH("en", "English"),
-        CHINESE("zh", "Chinese (中文)"),
-        SPANISH("es", "Spanish (Español)"),
-        HINDI("hi", "Hindi (हिन्दी)"),
-        ARABIC("ar", "Arabic (العربية)"),
-        FRENCH("fr", "French (Français)"),
-        RUSSIAN("ru", "Russian (Русский)"),
-        PORTUGUESE("pt", "Portuguese (Português)"),
-        INDONESIAN("id", "Indonesian (Bahasa Indonesia)"),
-        GERMAN("de", "German (Deutsch)"),
-        JAPANESE("ja", "Japanese (日本語)"),
-        KOREAN("ko", "Korean (한국어)"),
-        VIETNAMESE("vi", "Vietnamese (Tiếng Việt)"),
-        ITALIAN("it", "Italian (Italiano)"),
-        POLISH("pl", "Polish (Polski)"),
-        UKRAINIAN("uk", "Ukrainian (Українська)");
-
-        public final String code;
-        public final String englishName;
-
-        TranslationLanguage(String code, String englishName) {
-            this.code = code;
-            this.englishName = englishName;
-        }
-
-        @Override
-        public String toString() {
-            return englishName;
-        }
-    }
+    /** 配置解析结果：包含校验后的配置实例以及是否经过旧扁平格式迁移的标记。 */
+    public record ParseResult(ModConfig config, boolean migrated) {}
 }

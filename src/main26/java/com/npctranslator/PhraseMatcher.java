@@ -17,92 +17,17 @@ import java.util.regex.Pattern;
  * 当某行去除颜色并折叠空白后，与模板匹配且每个占位符均捕获到非空值时即视为命中。
  */
 public final class PhraseMatcher {
-    private static final Pattern PH = Pattern.compile("%(?:(\\d+)\\$)?s");
-    private static final Pattern CODE = Pattern.compile("(?i)§[0-9a-fk-or]");
-    private static final Pattern LEADING_CODES = Pattern.compile("^((?:§[0-9a-fk-orA-FK-OR])+)");
-    private static final Pattern WS = Pattern.compile("[\\s  ]+");
-
-    /** Hypixel 资源包私用区属性图标 -> 语料中使用的通用符号映射。 */
-    private static final Map<Character, Character> GLYPHS = new HashMap<>();
-
-    static {
-        char[][] g = {
-            {'', '⚔'}, {'', '๑'}, {'', '✎'}, {'', '⚡'}, {'', '❄'},
-            {'', '☠'}, {'', '❈'}, {'', '⫽'}, {'', '☂'}, {'', '❁'},
-            {'', '▚'}, {'', '❤'}, {'', '❣'}, {'', '♨'}, {'', '♣'},
-            {'', '☄'}, {'', '⸕'}, {'', '▚'}, {'', '✯'}, {'', '✧'},
-            {'', 'ф'}, {'', 'α'}, {'', '✦'}, {'', '❂'}, {'', '♨'},
-            {'', '☣'}, {'', '☘'}, {'', '☘'}, {'', '☘'}, {'', '☘'},
-            {'', '⏣'},
-        };
-        for (char[] p : g) GLYPHS.put(p[0], p[1]);
-    }
+    /** 标记已被合并吸收到上一行中的提示框行。 */
+    public static final String MERGED = PhrasePatterns.MERGED;
 
     private final Map<String, String> exact = new HashMap<>();
-
     /** "Speed" -> "速度"：从词条中统计提取的 "Label: value" 类属性标签映射。 */
     private final Map<String, String> labels = new HashMap<>();
     private final Map<String, Map<String, Integer>> labelVotes = new HashMap<>();
     private final Map<String, List<Template>> buckets = new HashMap<>();
     private final Map<String, String> cache = new ConcurrentHashMap<>();
-    private static final String MISS = "\u0000";
     private UnaryOperator<String> valueTranslator = UnaryOperator.identity();
     private int size;
-
-    private static final Pattern EN_LABEL_ENTRY = Pattern.compile("^([A-Z][A-Za-z' \\-]{0,30}):(.*)$");
-    private static final Pattern ZH_LABEL_ENTRY = Pattern.compile("^((?:§.)*)([^:：]{1,20}?)\\s*[:：](.*)$");
-
-    /** 属性行（如 "§7Speed: §f+1 §9(+1)"）：仅翻译标签，数值部分原样保留。 */
-    private static final Pattern STAT_LINE = Pattern.compile("^([\\s  ]*(?:§[0-9a-fk-or])*)([A-Z][A-Za-z' \\-]{0,30}?)((?:§[0-9a-fk-or])*):(.*)$");
-
-    private static final Pattern LIST_MARK = Pattern.compile("^(?:[\\s\u00a0]|§[0-9a-fk-or])*[✔✖■▶•➜✘✓](?:§[0-9a-fk-or])*[\\s\u00a0]+(?:§[0-9a-fk-or])*");
-
-    private static final Pattern WORDS = Pattern.compile("[A-Za-z][A-Za-z'\\-]*(?: [A-Za-z][A-Za-z'\\-]*)*");
-
-    /** 可见文本之间出现两个及以上空格：服务端用于多列排版（如 "Ability: Soulcry  RIGHT CLICK"）。 */
-    private static final Pattern GAP = Pattern.compile("\\S((?:§[0-9a-fk-orA-FK-OR])*[ \u00A0]{2,})(?=\\S)");
-
-    private static final Pattern LABEL_INSIDE = Pattern.compile("[A-Za-z]{2,}:(\\s|$)");
-
-    /** 空白后紧跟 "Label:"（1~4 个单词，首词大写），允许穿插颜色代码。 */
-    private static final Pattern FIELD_START = Pattern.compile(
-            "(\\s+)((?:§.)*[A-Z][A-Za-z']*(?: (?:§.)*[A-Za-z][A-Za-z']*){0,3}:)");
-    private static final Pattern LABEL_VALUE = Pattern.compile("^((?:§.)*[^:]+:)(\\s*)((?:§.|[^A-Za-z])*)$");
-
-    private static final Pattern LEFT_ENGLISH = Pattern.compile("[A-Za-z]{3,}");
-
-    private static final char MARK_START = '\u0010', MARK_END = '\u0012';
-
-    /** 基础颜色与传入行不同时的模板结果前缀：MARK 格式码 MARK 文本。 */
-    static final char BASE_MARK = '\u0011';
-
-    /** 标记已被合并吸收到上一行中的提示框行。 */
-    public static final String MERGED = "\u0000merged";
-
-    /** 以自身 "Label:" 开头的行属于新字段，绝不是上一行的延续。 */
-    private static final Pattern STARTS_FIELD = Pattern.compile("^[\\s  ]*(?:§[0-9a-fk-or])*[A-Z][A-Za-z' \\-]{0,30}(?:§[0-9a-fk-or])*:(?:\\s|$)");
-
-    /** 列表条目（如 "▶ Growth VI"、"- Bazaar (I-V)"、"■ Talk to Kelly"、"✔ Tier II"）绝不是上一行的延续。 */
-    static final Pattern STARTS_BULLET = Pattern.compile("^[\\s  ]*(?:§[0-9a-fk-or])*(?:[▶•‣›◆∙➜→■✔✖✘✓☐☑★❖◇◈❣☠⚠]|[-–](?:§[0-9a-fk-or])* (?:§[0-9a-fk-or])*[A-Z0-9+(\\[])");
-
-    private static final Pattern BAR_CHARS = Pattern.compile("[━▬■▌▊█░▒▓|=\\-]{5,}");
-
-    /** "0→+5"、"§80%§8§l→§a+2%"：升级前与升级后的数值变化。 */
-    private static final Pattern PROGRESSION = Pattern.compile(
-            "(?:(?<=§[0-9a-fk-or])|(?<![§\\d.,]))([-+]?\\d[\\d,.]*%?)((?:§[0-9a-fk-or])*)→((?:§[0-9a-fk-or])*)([-+]?\\d[\\d,.]*%?)");
-
-    private static final Pattern COLOUR = Pattern.compile("(?i)§[0-9a-fr]");
-
-    /** 不允许出现在行首的字符（必须跟随前文）。 */
-    private static final String CLOSING = "，。！？；、：）」』】》〉…%,.!?;:)]}";
-
-    /** 不允许出现在行尾的字符（必须跟随下文）。 */
-    private static final String OPENING = "（「『【《〈([{";
-    private static final String CJK_BREAK_AFTER = "，。！？；、：）」』】》…";
-
-    /** 虚词：在其前后断行可尽量保持实词完整。 */
-    private static final String SOFT_AFTER = "的和与或及并而但在把被将对给从向以于时后中上内了着过个次即可就也都";
-    private static final String SOFT_BEFORE = "的和与或及并而但在把被将对给从向以于即可就也都";
 
     public PhraseMatcher(List<String[]> entries) {
         for (String[] e : entries) {
@@ -129,14 +54,14 @@ public final class PhraseMatcher {
     /** 去除颜色代码、折叠私用区图标、合并空白并去首尾空格。 */
     public static String normalize(String s) {
         if (s == null) return "";
-        String plain = CODE.matcher(s).replaceAll("");
+        String plain = PhrasePatterns.CODE.matcher(s).replaceAll("");
         StringBuilder sb = new StringBuilder(plain.length());
         for (int i = 0; i < plain.length(); i++) {
             char c = plain.charAt(i);
-            Character g = GLYPHS.get(c);
+            Character g = LocalRules.GLYPHS.get(c);
             sb.append(g != null ? g : c);
         }
-        return WS.matcher(sb.toString()).replaceAll(" ").trim();
+        return PhrasePatterns.WS.matcher(sb.toString()).replaceAll(" ").trim();
     }
 
     /**
@@ -147,7 +72,7 @@ public final class PhraseMatcher {
         String priceLevel = OrderBookText.translate(formatted);
         if (priceLevel != null) return priceLevel;
         String cached = cache.get(formatted);
-        if (cached != null) return cached == MISS ? null : cached;
+        if (cached != null) return cached == PhrasePatterns.MISS ? null : cached;
         String dynamic = RuntimeText.event(formatted);
         if (dynamic == null) dynamic = ContextText.requirement(formatted);
         if (dynamic == null && (formatted.contains(" ➜ ") || formatted.matches(".*Garden ➜ Mutations.*"))) dynamic = RuntimeText.menu(formatted);
@@ -155,7 +80,7 @@ public final class PhraseMatcher {
         if (dynamic != null) { if (cache.size() > 8000) cache.clear(); cache.put(formatted, dynamic); return dynamic; }
         String result = doTranslate(formatted);
         if (cache.size() > 8000) cache.clear();
-        cache.put(formatted, result == null ? MISS : result);
+        cache.put(formatted, result == null ? PhrasePatterns.MISS : result);
         return result;
     }
 
@@ -163,8 +88,8 @@ public final class PhraseMatcher {
     public static boolean continuesLine(String prev, String next) {
         if (OrderBookText.isBoundary(prev) || OrderBookText.isBoundary(next)) return false;
         if (isBar(prev) || isBar(next) || rowBoundary(prev, next)) return false;
-        return !isBlank(prev) && !isBlank(next) && sameParagraph(prev, next) && !STARTS_FIELD.matcher(next).find()
-                && !STARTS_BULLET.matcher(next).find();
+        return !isBlank(prev) && !isBlank(next) && sameParagraph(prev, next) && !PhrasePatterns.STARTS_FIELD.matcher(next).find()
+                && !PhrasePatterns.STARTS_BULLET.matcher(next).find();
     }
 
     /**
@@ -178,7 +103,7 @@ public final class PhraseMatcher {
             Matcher m = Pattern.compile("§[mM]((?:§[0-9a-fk-orA-FK-OR])*)([^§]*)").matcher(formatted);
             while (m.find()) if (!m.group(2).isEmpty() && m.group(2).trim().isEmpty()) return true;
         }
-        return BAR_CHARS.matcher(CODE.matcher(formatted).replaceAll("")).find();
+        return PhrasePatterns.BAR_CHARS.matcher(PhrasePatterns.CODE.matcher(formatted).replaceAll("")).find();
     }
 
     /**
@@ -189,7 +114,7 @@ public final class PhraseMatcher {
         List<String> collapsed = null;
         List<List<String[]>> progressions = null;
         for (int i = 0; i < lines.size(); i++) {
-            Matcher m = PROGRESSION.matcher(lines.get(i));
+            Matcher m = PhrasePatterns.PROGRESSION.matcher(lines.get(i));
             if (!m.find()) continue;
             if (collapsed == null) {
                 collapsed = new ArrayList<>(lines);
@@ -294,15 +219,15 @@ public final class PhraseMatcher {
         int[] prio = new int[n + 1];
         for (int i = 1; i < n; i++) {
             char p = vis.charAt(i - 1), c = vis.charAt(i);
-            if (CLOSING.indexOf(c) >= 0 || OPENING.indexOf(p) >= 0) continue;
+            if (LocalRules.CLOSING.indexOf(c) >= 0 || LocalRules.OPENING.indexOf(p) >= 0) continue;
             if (c == ' ' || p == ' ') {                                 // 在空格处切分（该空格随后丢弃）
                 // "60,000 - 225,000"、"+5 ❤"：数值范围以及带图标的数值应保持在同一行
                 String around = vis.substring(Math.max(0, i - 2), Math.min(n, i + 2));
                 prio[i] = around.matches(".*\\d ?[-~] ?\\d.*") ? 0 : 2;
                 continue;
             }
-            if (CJK_BREAK_AFTER.indexOf(p) >= 0) { prio[i] = 3; continue; }
-            if (cjk(p) && cjk(c)) { prio[i] = SOFT_AFTER.indexOf(p) >= 0 || SOFT_BEFORE.indexOf(c) >= 0 ? 2 : 1; continue; }
+            if (LocalRules.CJK_BREAK_AFTER.indexOf(p) >= 0) { prio[i] = 3; continue; }
+            if (cjk(p) && cjk(c)) { prio[i] = LocalRules.SOFT_AFTER.indexOf(p) >= 0 || LocalRules.SOFT_BEFORE.indexOf(c) >= 0 ? 2 : 1; continue; }
             if (cjk(p) != cjk(c) && (cjk(p) ? isWordStart(c) : isWordEnd(p))) prio[i] = 1; // 生命值 / +20
         }
         int[] best = null;
@@ -407,7 +332,7 @@ public final class PhraseMatcher {
             int to = k < gaps.size() ? gaps.get(k)[0] : n;
             String part = formatted.substring(from, to);
             String withCodes = (k == 0 ? "" : active) + part;
-            String plain = CODE.matcher(part).replaceAll("").trim();
+            String plain = PhrasePatterns.CODE.matcher(part).replaceAll("").trim();
             String tr;
             if (!plain.matches(".*[A-Za-z]{2,}.*")) tr = part;                // 纯数字、图标或 "(0/1k)"
             else {
@@ -440,12 +365,12 @@ public final class PhraseMatcher {
         String whole = translateWhole(formatted);
         if (whole == null) return null;
         String lastPart = formatted.substring(gap[1]);
-        String lastPlain = CODE.matcher(lastPart).replaceAll("").trim();
+        String lastPlain = PhrasePatterns.CODE.matcher(lastPart).replaceAll("").trim();
         if (!lastPlain.matches(".*[A-Za-z]{2,}.*")) return whole;
         String lastZh = translate(activeCodes(formatted.substring(0, gap[1]), "") + lastPart);
         if (lastZh == null) return whole;
-        String lastZhPlain = CODE.matcher(lastZh).replaceAll("").trim();
-        String wholePlain = CODE.matcher(whole).replaceAll("");
+        String lastZhPlain = PhrasePatterns.CODE.matcher(lastZh).replaceAll("").trim();
+        String wholePlain = PhrasePatterns.CODE.matcher(whole).replaceAll("");
         if (lastZhPlain.isEmpty() || !wholePlain.replaceAll("\\s+$", "").endsWith(" " + lastZhPlain)) return whole;
         // 在末尾一段译文之前截断整行译文（保留格式码），再拼回原始间距与末尾片段
         int keep = wholePlain.replaceAll("\\s+$", "").length() - lastZhPlain.length() - 1;
@@ -473,7 +398,7 @@ public final class PhraseMatcher {
         if (zh == null) {
             // 列表项（如 "§a✔ §fTalk to Hattie in the Backwater Bayou."、"§7■ Compete in a Trial of Fire."）：
             // 仅翻译符号后面的正文，前置标记符号原样保留
-            Matcher item = LIST_MARK.matcher(formatted);
+            Matcher item = PhrasePatterns.LIST_MARK.matcher(formatted);
             if (item.find() && item.end() < formatted.length()) {
                 String rest = translateWhole(formatted.substring(item.end()));
                 if (rest != null) return formatted.substring(0, item.end()) + rest.replaceFirst("^[\\s\u00a0]+", "");
@@ -484,15 +409,15 @@ public final class PhraseMatcher {
             if (split != null) return split;
             // 单个已知标签的 "Label: value" 行（例如 "Mana Cost: 150"）
             String body = formatted.replaceFirst("^[\\s  ]+", "");
-            return LABEL_VALUE.matcher(body).matches() ? translateField(body) : null;
+            return PhrasePatterns.LABEL_VALUE.matcher(body).matches() ? translateField(body) : null;
         }
-        if (zh.length() > 0 && zh.charAt(0) == BASE_MARK) {
-            int end = zh.indexOf(BASE_MARK, 1);
+        if (zh.length() > 0 && zh.charAt(0) == PhrasePatterns.BASE_MARK) {
+            int end = zh.indexOf(PhrasePatterns.BASE_MARK, 1);
             baseCodes = zh.substring(1, end);
             zh = zh.substring(end + 1);
         }
         zh = restoreGlyphs(formatted, zh);
-        String leadingSpace = leadingWhitespace(CODE.matcher(formatted).replaceAll(""));
+        String leadingSpace = leadingWhitespace(PhrasePatterns.CODE.matcher(formatted).replaceAll(""));
         if (zh.startsWith("§")) {
             return leadingSpace + zh;
         }
@@ -500,7 +425,7 @@ public final class PhraseMatcher {
     }
 
     private String statLine(String formatted) {
-        Matcher m = STAT_LINE.matcher(formatted);
+        Matcher m = PhrasePatterns.STAT_LINE.matcher(formatted);
         if (!m.matches()) return null;
         String rest = m.group(4);
         // 倒计时后缀属于需要翻译的时间单位，而非不可变的属性符号。
@@ -510,7 +435,7 @@ public final class PhraseMatcher {
             if (countdown != null) return countdown;
         }
         // 标签后仅剩数值、符号与颜色代码，没有需要翻译的英文词
-        if (CODE.matcher(rest).replaceAll("").matches(".*[A-Za-z]{2,}.*")) return null;
+        if (PhrasePatterns.CODE.matcher(rest).replaceAll("").matches(".*[A-Za-z]{2,}.*")) return null;
         String zh = labels.get(m.group(2).trim());
         if (zh == null) return null;
         return m.group(1) + zh + m.group(3) + ":" + rest;
@@ -548,7 +473,7 @@ public final class PhraseMatcher {
             plain.append(c);
             at.add(i);
         }
-        Matcher w = WORDS.matcher(plain);
+        Matcher w = PhrasePatterns.WORDS.matcher(plain);
         int ps = -1, pe = -1;
         while (w.find()) {
             // 数字后的单位字母（如 "1.5k"、"3x"、"20s"）属于数字的一部分
@@ -567,7 +492,7 @@ public final class PhraseMatcher {
         int fs = at.get(ps), fe = at.get(pe - 1) + 1;
         // 名称内部穿插的格式码移至名称最前方
         StringBuilder codesInside = new StringBuilder();
-        Matcher cm = CODE.matcher(formatted.substring(fs, fe));
+        Matcher cm = PhrasePatterns.CODE.matcher(formatted.substring(fs, fe));
         while (cm.find()) codesInside.append(cm.group());
         return formatted.substring(0, fs) + codesInside + zh + formatted.substring(fe);
     }
@@ -577,13 +502,13 @@ public final class PhraseMatcher {
      * 除非每一段都能成功翻译，否则返回 null。
      */
     private String splitFields(String formatted) {
-        Matcher m = FIELD_START.matcher(formatted);
+        Matcher m = PhrasePatterns.FIELD_START.matcher(formatted);
         List<Integer> cuts = new ArrayList<>();
         int last = 0;
         while (m.find()) {
             // 仅在完整的 "Label: value" 之后切分（上一切分点之后已包含冒号和数值内容），
             // 避免将 "Soulflow Cost:" 误拆为 "Soulflow" + "Cost:"
-            String prev = CODE.matcher(formatted.substring(last, m.start(1))).replaceAll("");
+            String prev = PhrasePatterns.CODE.matcher(formatted.substring(last, m.start(1))).replaceAll("");
             int colon = prev.indexOf(':');
             if (m.start(2) > 0 && colon >= 0 && prev.substring(colon + 1).trim().length() > 0) {
                 cuts.add(m.start(2));
@@ -615,15 +540,15 @@ public final class PhraseMatcher {
         }
         if (zh != null) {
             String lead = leadCodes(seg);
-            if (zh.length() > 0 && zh.charAt(0) == BASE_MARK) {
-                int end = zh.indexOf(BASE_MARK, 1);
+            if (zh.length() > 0 && zh.charAt(0) == PhrasePatterns.BASE_MARK) {
+                int end = zh.indexOf(PhrasePatterns.BASE_MARK, 1);
                 lead = zh.substring(1, end);
                 zh = zh.substring(end + 1);
             }
             zh = restoreGlyphs(seg, zh);
             return zh.startsWith("§") ? zh : lead + zh;
         }
-        Matcher lv = LABEL_VALUE.matcher(seg);
+        Matcher lv = PhrasePatterns.LABEL_VALUE.matcher(seg);
         if (!lv.matches()) return null;
         String label = exact.get(normalize(lv.group(1)));
         if (label == null) return null;
@@ -645,7 +570,7 @@ public final class PhraseMatcher {
     }
 
     private static String leadCodes(String formatted) {
-        Matcher lead = LEADING_CODES.matcher(formatted);
+        Matcher lead = PhrasePatterns.LEADING_CODES.matcher(formatted);
         return lead.find() ? lead.group(1) : "";
     }
 
@@ -653,7 +578,7 @@ public final class PhraseMatcher {
     private static String restoreGlyphs(String original, String zh) {
         Map<Character, Character> back = new HashMap<>();
         for (int i = 0; i < original.length(); i++) {
-            Character g = GLYPHS.get(original.charAt(i));
+            Character g = LocalRules.GLYPHS.get(original.charAt(i));
             if (g != null) back.putIfAbsent(g, original.charAt(i));
         }
         if (back.isEmpty()) return zh;
@@ -779,7 +704,7 @@ public final class PhraseMatcher {
                 // （例如 "§fSnow Block" + "§8Common Commodity" 是两段独立内容）；进度条与列表项始终单独成行
                 for (int k = i + 1; k <= maxJ; k++) {
                     if (OrderBookText.isBoundary(lines.get(k)) || isBlank(lines.get(k)) || !sameParagraph(lines.get(k - 1), lines.get(k))
-                            || STARTS_FIELD.matcher(lines.get(k)).find() || STARTS_BULLET.matcher(lines.get(k)).find()
+                            || PhrasePatterns.STARTS_FIELD.matcher(lines.get(k)).find() || PhrasePatterns.STARTS_BULLET.matcher(lines.get(k)).find()
                             || isBar(lines.get(k)) || rowBoundary(lines.get(k - 1), lines.get(k))) { maxJ = k - 1; break; }
                 }
                 for (int j = maxJ; j > i; j--) {
@@ -809,7 +734,7 @@ public final class PhraseMatcher {
      */
     static boolean rowBoundary(String prev, String next) {
         int a = indent(prev), b = indent(next);
-        String np = CODE.matcher(next).replaceAll("").trim(), pp = CODE.matcher(prev).replaceAll("").trim();
+        String np = PhrasePatterns.CODE.matcher(next).replaceAll("").trim(), pp = PhrasePatterns.CODE.matcher(prev).replaceAll("").trim();
         if (np.isEmpty() || pp.isEmpty()) return a != b;
         char f = np.charAt(0), p0 = pp.charAt(0);
         boolean nextValue = f == '+' || f == '-' || Character.isDigit(f);
@@ -859,7 +784,7 @@ public final class PhraseMatcher {
         if (!prevBody && lead.equalsIgnoreCase("§7")) {
             // ……除非该行仅以高亮词开头，随后转为灰色正文且尚未结束
             // （如 "§aALL §7SkyBlock statistics, or just" + "§7the ones you have."）
-            Matcher lc = COLOUR.matcher(prev);
+            Matcher lc = PhrasePatterns.COLOUR.matcher(prev);
             String lastCol = "";
             while (lc.find()) lastCol = lc.group();
             if (p.isEmpty() || p.matches(".*[.!?。！？:：)\\]]$")) return false;
@@ -871,13 +796,13 @@ public final class PhraseMatcher {
         if (prevBody && !p.isEmpty() && !p.matches(".*[.!?。！？:：)\\]]$") && !p.matches(".*\\d$")) return true;
         // ……或者仅开头高亮、随后转为灰色正文的未完句子
         // （如 "§6Reindrake §7by §a10%§7 while fishing on" + "§cJerry's Workshop§7."）
-        Matcher lc2 = COLOUR.matcher(prev);
+        Matcher lc2 = PhrasePatterns.COLOUR.matcher(prev);
         String lastGrey = "";
         while (lc2.find()) lastGrey = lc2.group();
         if (lastGrey.equalsIgnoreCase("§7") && !p.isEmpty() && !p.matches(".*[.!?。！？:：)\\]]$") && !p.matches(".*\\d$")
                 && p.matches(".*\\b[a-z][a-z']*$")) return true;
         if (lead.equalsIgnoreCase(prevLead)) return true;
-        Matcher m = COLOUR.matcher(prev);
+        Matcher m = PhrasePatterns.COLOUR.matcher(prev);
         String last = "";
         while (m.find()) last = m.group();
         return lead.equalsIgnoreCase(last);
@@ -889,7 +814,7 @@ public final class PhraseMatcher {
         int i = 0;
         while (i + 1 < t.length() && t.charAt(i) == '§') {
             String code = t.substring(i, i + 2);
-            if (COLOUR.matcher(code).matches()) col = code;
+            if (PhrasePatterns.COLOUR.matcher(code).matches()) col = code;
             i += 2;
         }
         return col;
@@ -904,13 +829,13 @@ public final class PhraseMatcher {
         String key = normalize(formatted);
         if (key.length() < 2) return null;
         if (exact.containsKey(key)) return translate(formatted);
-        Matcher lead = LEADING_CODES.matcher(formatted.replaceFirst("^[\\s ]+", ""));
+        Matcher lead = PhrasePatterns.LEADING_CODES.matcher(formatted.replaceFirst("^[\\s ]+", ""));
         String baseCodes = lead.find() ? lead.group(1) : "";
         String zh = matchTemplates(buckets.get(bucketKey(key)), key, formatted, baseCodes);
         if (zh == null) zh = matchTemplates(buckets.get("*"), key, formatted, baseCodes);
         if (zh == null) {
             // 折行的列表项（如 "§a✔ §fGive the Carpenter a stack of White" + "§fWool."）：仅翻译标记后的文本
-            Matcher item = LIST_MARK.matcher(formatted);
+            Matcher item = PhrasePatterns.LIST_MARK.matcher(formatted);
             if (item.find() && item.end() < formatted.length()) {
                 String rest = translateStrict(formatted.substring(item.end()));
                 if (rest != null) return formatted.substring(0, item.end()) + rest.replaceFirst("^[\\s\u00a0]+", "");
@@ -938,7 +863,7 @@ public final class PhraseMatcher {
                             // 捕获值不能横跨两个句子（如 "+75 ❤ Health. Protection V Grants +20 ❤ Defense"）
                             || v.matches(".*[.!?。！？]\\s+\\S.*")
                             // "Soulflow Cost: %s" 不能吞下 "1 Mana Cost: 90"：值内绝不能再包含另一个 "Label:"
-                            || LABEL_INSIDE.matcher(v).find()) { ok = false; break; }
+                            || PhrasePatterns.LABEL_INSIDE.matcher(v).find()) { ok = false; break; }
                     // 紧接在单位字母（"%1$ss"、"%1$sm"、"%1$sx"）前的占位符必须是数字，不能是英文单词
                     // （防止 "Jacob's Farming Contest %1$ss" 误捕获 "brackets include 10% more player" + "s"）
                     int after = m.end(i);
@@ -949,7 +874,7 @@ public final class PhraseMatcher {
                     if (requireClean && !clean(tv)) { ok = false; break; }
                     // 中文模板自身不带颜色时，保留原值所带的颜色（在此打标，填充后再统一上色，
                     // 使颜色同时覆盖正负号、图标与属性名）
-                    if (t.zh.indexOf('§') < 0) tv = MARK_START + String.valueOf((char) ('0' + i)) + tv + MARK_END;
+                    if (t.zh.indexOf('§') < 0) tv = PhrasePatterns.MARK_START + String.valueOf((char) ('0' + i)) + tv + PhrasePatterns.MARK_END;
                     values.add(tv);
                 }
                 if (!ok) continue;
@@ -959,20 +884,20 @@ public final class PhraseMatcher {
                 String lit = literalCodes(formatted, m);
                 String base = lit != null ? lit : baseCodes;
                 String out = colourValues(fill(t.zh, values), formatted, m, base);
-                return base.equals(baseCodes) ? out : BASE_MARK + base + BASE_MARK + out;
+                return base.equals(baseCodes) ? out : PhrasePatterns.BASE_MARK + base + PhrasePatterns.BASE_MARK + out;
             }
         }
         return null;
     }
 
     private static boolean clean(String translatedValue) {
-        String p = CODE.matcher(translatedValue).replaceAll("").replaceAll("\\b(?:XP|EXP|SkyBlock|MVP|VIP|NPC|DPS|EHP|RNG|BIN)\\b", "");
-        return !LEFT_ENGLISH.matcher(p).find();
+        String p = PhrasePatterns.CODE.matcher(translatedValue).replaceAll("").replaceAll("\\b(?:XP|EXP|SkyBlock|MVP|VIP|NPC|DPS|EHP|RNG|BIN)\\b", "");
+        return !PhrasePatterns.LEFT_ENGLISH.matcher(p).find();
     }
 
     /** 填充顺序占位符 %s 与按索引指定的占位符 %n$s。 */
     static String fill(String zh, List<String> values) {
-        Matcher m = PH.matcher(zh);
+        Matcher m = PhrasePatterns.PH.matcher(zh);
         StringBuilder sb = new StringBuilder();
         int seq = 0, last = 0;
         while (m.find()) {
@@ -1012,16 +937,16 @@ public final class PhraseMatcher {
             for (int i = 0; i < v.length(); i++) {
                 char c = v.charAt(i);
                 if (c == '§') { i++; continue; }
-                if (c == MARK_START) { i++; continue; }
-                if (c == MARK_END) continue;
+                if (c == PhrasePatterns.MARK_START) { i++; continue; }
+                if (c == PhrasePatterns.MARK_END) continue;
                 return c;
             }
         } else {
             for (int i = v.length() - 1; i >= 0; i--) {
                 char c = v.charAt(i);
-                if (c == MARK_END || c == MARK_START) continue;
+                if (c == PhrasePatterns.MARK_END || c == PhrasePatterns.MARK_START) continue;
                 if (i > 0 && v.charAt(i - 1) == '§') { i--; continue; }
-                if (i > 0 && v.charAt(i - 1) == MARK_START) { i--; continue; }
+                if (i > 0 && v.charAt(i - 1) == PhrasePatterns.MARK_START) { i--; continue; }
                 return c;
             }
         }
@@ -1031,9 +956,9 @@ public final class PhraseMatcher {
     private static char lastVisible(CharSequence sb, int end) {
         for (int i = end - 1; i >= 0; i--) {
             char c = sb.charAt(i);
-            if (c == MARK_END || c == MARK_START) continue;
+            if (c == PhrasePatterns.MARK_END || c == PhrasePatterns.MARK_START) continue;
             if (i > 0 && sb.charAt(i - 1) == '§') { i--; continue; }
-            if (i > 0 && sb.charAt(i - 1) == MARK_START) { i--; continue; }
+            if (i > 0 && sb.charAt(i - 1) == PhrasePatterns.MARK_START) { i--; continue; }
             return c;
         }
         return 0;
@@ -1051,7 +976,7 @@ public final class PhraseMatcher {
         List<String> codes = new ArrayList<>();
         String plain = charsWithCodes(formatted, codes);
         StringBuilder folded = new StringBuilder();
-        for (int i = 0; i < plain.length(); i++) { Character g = GLYPHS.get(plain.charAt(i)); folded.append(g != null ? g : plain.charAt(i)); }
+        for (int i = 0; i < plain.length(); i++) { Character g = LocalRules.GLYPHS.get(plain.charAt(i)); folded.append(g != null ? g : plain.charAt(i)); }
         boolean[] value = new boolean[plain.length()];
         int from = 0;
         for (int g = 1; g <= m.groupCount(); g++) {
@@ -1093,10 +1018,10 @@ public final class PhraseMatcher {
         int i = 0;
         String back = baseCodes.isEmpty() ? "§r" : baseCodes;
         while (i < filled.length()) {
-            int ms = filled.indexOf(MARK_START, i);
+            int ms = filled.indexOf(PhrasePatterns.MARK_START, i);
             if (ms < 0) { out.append(filled.substring(i)); break; }
-            int me = filled.indexOf(MARK_END, ms);
-            if (me < 0) { out.append(filled.substring(i).replace(String.valueOf(MARK_START), "")); break; }
+            int me = filled.indexOf(PhrasePatterns.MARK_END, ms);
+            if (me < 0) { out.append(filled.substring(i).replace(String.valueOf(PhrasePatterns.MARK_START), "")); break; }
             int group = filled.charAt(ms + 1) - '0';
             String value = filled.substring(ms + 2, me);
             String[] run = group <= m.groupCount() ? colourRun(formatted, m.group(group)) : null;
@@ -1136,7 +1061,7 @@ public final class PhraseMatcher {
                 i++;
                 continue;
             }
-            Character g = GLYPHS.get(c);
+            Character g = LocalRules.GLYPHS.get(c);
             plain.append(g != null ? g : c);
             codesAt.add(active);
         }
@@ -1180,7 +1105,7 @@ public final class PhraseMatcher {
 
     private static String fold(String s) {
         StringBuilder sb = new StringBuilder(s.length());
-        for (int i = 0; i < s.length(); i++) { Character g = GLYPHS.get(s.charAt(i)); sb.append(g != null ? g : s.charAt(i)); }
+        for (int i = 0; i < s.length(); i++) { Character g = LocalRules.GLYPHS.get(s.charAt(i)); sb.append(g != null ? g : s.charAt(i)); }
         return sb.toString();
     }
 
@@ -1263,7 +1188,7 @@ public final class PhraseMatcher {
                 i++;
                 continue;
             }
-            Character g = GLYPHS.get(c);
+            Character g = LocalRules.GLYPHS.get(c);
             plain.append(g != null ? g : c);
             codesAt.add(active);
         }
@@ -1275,7 +1200,7 @@ public final class PhraseMatcher {
         String key = normalize(en);
         if (key.length() < 2 || zh.isEmpty()) return;
         voteLabel(key, zh);
-        Matcher m = PH.matcher(key);
+        Matcher m = PhrasePatterns.PH.matcher(key);
         if (!m.find()) {
             exact.putIfAbsent(key, zh);
             size++;
@@ -1291,7 +1216,7 @@ public final class PhraseMatcher {
             last = m.end();
         }
         re.append(Pattern.quote(key.substring(last))).append('$');
-        String literal = PH.matcher(key).replaceAll(" ").trim();
+        String literal = PhrasePatterns.PH.matcher(key).replaceAll(" ").trim();
         // 诸如 "%s: %s" 会吞掉一切文本；字面部分至少需要有实义单词或非 ASCII 符号（如 "⏣ %s"）。
         // 过于宽泛的模板（如 "You %s"、"Your %s"）会误伤无关句子。
         boolean symbol = literal.chars().anyMatch(ch -> ch > 0x7F);
@@ -1300,20 +1225,20 @@ public final class PhraseMatcher {
         int letters = literal.replaceAll("[^A-Za-z]", "").length();
         if (!symbol && !label && letters < 6) return;
         Template t = new Template(Pattern.compile(re.toString()), renumber(key, zh));
-        t.literal = PH.matcher(key).replaceAll("").length();
+        t.literal = PhrasePatterns.PH.matcher(key).replaceAll("").length();
         buckets.computeIfAbsent(bucketKey(key), k -> new ArrayList<>()).add(t);
         size++;
     }
 
     /** 收集 "Label: value" → "标签: value" 映射，使纯数值属性行可以只翻译标签。 */
     private void voteLabel(String key, String zh) {
-        Matcher e = EN_LABEL_ENTRY.matcher(key);
+        Matcher e = PhrasePatterns.EN_LABEL_ENTRY.matcher(key);
         if (!e.matches()) return;
         // 值部分必须是纯数值/符号而非英文单词（例如 "Damage: 5 per second" 不算纯属性行）
         if (e.group(2).replaceAll("%(?:\\d+\\$)?s", "").matches(".*[A-Za-z]{2,}.*")) return;
-        Matcher z = ZH_LABEL_ENTRY.matcher(zh.trim());
+        Matcher z = PhrasePatterns.ZH_LABEL_ENTRY.matcher(zh.trim());
         if (!z.matches()) return;
-        String label = CODE.matcher(z.group(2)).replaceAll("").trim();
+        String label = PhrasePatterns.CODE.matcher(z.group(2)).replaceAll("").trim();
         if (label.isEmpty() || label.matches(".*[A-Za-z]{2,}.*")) return;
         labelVotes.computeIfAbsent(e.group(1).trim(), k -> new HashMap<>()).merge(label, 1, Integer::sum);
     }
@@ -1323,7 +1248,7 @@ public final class PhraseMatcher {
      * 改为按英文片段中占位符的实际出现顺序重新编号。
      */
     private static String renumber(String en, String zh) {
-        Matcher m = PH.matcher(en);
+        Matcher m = PhrasePatterns.PH.matcher(en);
         Map<String, Integer> order = new HashMap<>();
         int seq = 0;
         boolean shifted = false;
@@ -1335,7 +1260,7 @@ public final class PhraseMatcher {
             }
         }
         if (!shifted || order.isEmpty()) return zh;
-        Matcher z = PH.matcher(zh);
+        Matcher z = PhrasePatterns.PH.matcher(zh);
         StringBuilder sb = new StringBuilder();
         while (z.find()) {
             Integer to = z.group(1) != null ? order.get(z.group(1)) : null;
@@ -1350,12 +1275,12 @@ public final class PhraseMatcher {
         if (normalizedText.startsWith("%")) return "*";
         int sp = normalizedText.indexOf(' ');
         String w = sp < 0 ? normalizedText : normalizedText.substring(0, sp);
-        if (PH.matcher(w).find()) return "*";
+        if (PhrasePatterns.PH.matcher(w).find()) return "*";
         return w.toLowerCase(Locale.ROOT);
     }
 
     private static int visibleUnits(String formatted) {
-        String plain = CODE.matcher(formatted).replaceAll("");
+        String plain = PhrasePatterns.CODE.matcher(formatted).replaceAll("");
         int u = 0;
         for (int i = 0; i < plain.length(); i++) u += plain.charAt(i) >= 0x2E80 ? 2 : 1;
         return u;

@@ -12,7 +12,7 @@
 - **翻译链路**：显示文本 → 当前场景的本地规则、表格和短语匹配 → 缓存词典 → 可选的异步 AI 补译 → 保留格式后显示。`ItemLines` 负责提示行规划、断行合并、批量补译与输出组装；`HudTranslator` 将未命中文本入队，不阻塞渲染。
 - **统一调度**：`engine/TranslationEngine` 是基于有界 FIFO 任务队列的统一调度器，通过固定／自动并发和固定／线性退避策略消费 `Callable`。所有联网翻译从 `getTranslatedTextAsync()` 入队，只有消费者调用私有 `getTranslatedTextRaw()`；更新检查和 TTS 下载不属于翻译任务。`ItemLines` 直接提交批次 future，不得恢复局部并发波次或在消费者内阻塞等待子任务。
 - **模板与持久化**：`TranslationUtil` 将动态数字归一化为 `{0}`、`{1}` 等占位符。`TranslationDictionary` 将结果保存至游戏目录的 `config/npcTranslator/dict.json`，按服务商、菜单划分命名空间，并保留共享回退。用户术语表、短语库优先于内置数据。
-- **来源控制**：`ModConfig.TranslationSource` 区分仅校对表、校对表加社区语料、包含 AI 三种模式。纯本地模式不能意外发起 AI 请求或复用被禁用的 AI 译文。
+- **来源控制**：`TranslationSource`（位于 `config.enums`）区分仅校对表、校对表加社区语料、包含 AI 三种模式。纯本地模式不能意外发起 AI 请求或复用被禁用的 AI 译文。
 - **采集链路**：`TextCollector` → 本地 `config/npcTranslator/text.tsv` → 汇总工作簿 → 人工校对 → 重新生成随包 JSON。`Coverage` 和 `TranslationReport` 分别提供缺失文本统计与提示框问题报告。
 - **跨版本兼容**：两个 Minecraft 版本共用实现，通过反射回退和可选 Mixin 钩子兼容，不维护两套版本源码。
 
@@ -22,8 +22,8 @@
 |---|---|
 | `src/main26/java/com/npctranslator/` | 实际生效的初始化、翻译服务、匹配器及缓存实现。 |
 | `src/main26/java/com/npctranslator/mixin/` | 运行时拦截；修改时保留目标方法描述符和跨版本兼容。 |
-| `src/main26/java/com/npctranslator/config/` | 配置持久化、YACL 设置界面及 ModMenu 集成。 |
-| `src/main26/resources/assets/hypixel-npc-and-items-translate/` | `defaults/` 存放翻译数据，`lang/` 存放模组界面本地化文本。 |
+| `src/main26/java/com/npctranslator/config/` | 分区配置（`section/`）、枚举（`enums/`）、旧版扁平配置迁移、路径管理、YACL 设置界面及 ModMenu 集成。 |
+| `src/main26/resources/assets/hypixel-npc-and-items-translate/` | `defaults/` 存放翻译数据及本地静态规则（`local_rules.json`），`lang/` 存放模组界面本地化文本。 |
 | `data/`、`tools/` | 校对工作簿、修正数据及生成脚本；遵守下文的数据再生成规则。 |
 | `docs/` | 采集和发布流程；翻译编写参考另见 `tools/retranslate/`。 |
 
@@ -43,7 +43,7 @@ POSIX 环境使用 `./gradlew`，参数相同。默认目标为 `26.3`。产物�
 
 - **Windows 一键构建**：执行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1` 或运行 `一键编译.bat`。脚本可能下载 Temurin 25 至 `jdk/`，读取系统代理，依次清理并构建两个目标，再将 jar 复制到仓库的上一级目录。
 - **运行模组**：将对应版本的 jar 安装到 Fabric 客户端，并安装 Fabric API、YACL 和 ModMenu。原版 NPC & Items Translator 与本项目共用模组 ID，需先移除。使用 `Z` 或 `/translate` 打开设置。
-- **测试与 lint**：`gradlew engineTest` 运行调度器行为回归（不依赖第三方测试框架），并由 `check`／`build` 调用。未配置 lint。开发客户端可用 `.\gradlew.bat runClient "-PmcTarget=26.2"`（或 `26.3`）启动；不使用游戏启动器的账号和配置。
+- **测试与 lint**：`gradlew engineTest` 与 `gradlew configTest` 分别运行调度器及配置分组／规则加载回归（不依赖第三方测试框架），并由 `check`／`build` 调用。未配置 lint。开发客户端可用 `.\gradlew.bat runClient "-PmcTarget=26.2"`（或 `26.3`）启动；不使用游戏启动器的账号和配置。
 
 数据维护使用 Python 3；工作簿导入、汇总依赖 `openpyxl`，缺少时可执行 `python -m pip install openpyxl`。
 

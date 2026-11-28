@@ -39,7 +39,7 @@ public final class HoverText {
         TextCollector.recordSentences(TextCollector.HOVER, prepend(lines));
         FormattedText shown = value;
         ModConfig cfg = ModConfig.INSTANCE;
-        if (cfg != null && cfg.enabled && cfg.usePhrasebook) {
+        if (cfg != null && cfg.general.enabled && cfg.item.usePhrasebook) {
             // 提示框第 0 行（物品名称）从不参与合并：在前面补一个空行
             String[] out = PhraseBook.translateLines(prepend(lines));
             StringBuilder sb = new StringBuilder();

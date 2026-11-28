@@ -33,20 +33,8 @@ public final class PhraseBook {
 
     private static final Pattern VALUE_CORE =
             Pattern.compile("^([^A-Za-z]*?)([A-Za-z](?:[A-Za-z' -]*[A-Za-z])?)([^A-Za-z]*)$");
-
-    private static final Map<String, String> SUFFIXES = Map.ofEntries(
-            Map.entry("Fortune", "时运"), Map.entry("Collection", "收集"), Map.entry("Skill", "技能"),
-            Map.entry("Recipe", "配方"), Map.entry("Recipes", "配方"), Map.entry("Crop", "作物"),
-            Map.entry("Minion", "小人"), Map.entry("Shard", "碎片"), Map.entry("Potion", "药水"),
-            Map.entry("Enchantment", "附魔"), Map.entry("Essence", "精粹"), Map.entry("Experience", "经验"),
-            Map.entry("Level", "等级"), Map.entry("Milestone", "里程碑"), Map.entry("Pet", "宠物"),
-            Map.entry("Barn Skin", "谷仓皮肤"), Map.entry("Skin", "皮肤"), Map.entry("Dye", "染料"),
-            Map.entry("Sack", "收纳袋"), Map.entry("Upgrade Stone", "升级石"), Map.entry("Mobs", "生物"),
-            Map.entry("Pests", "害虫"), Map.entry("Effects", "效果"), Map.entry("Trade", "交易"),
-            Map.entry("Pest", "害虫"), Map.entry("Widget", "组件"), Map.entry("Quest", "任务"));
     private static final Pattern SUFFIXED = Pattern.compile(
             "^(.+?) (Fortune|Collection|Skill|Recipes?|Crop|Minion|Shard|Potion|Enchantment|Essence|Experience|Level|Milestone|Pet|Barn Skin|Skin|Dye|Sack|Upgrade Stone|Mobs|Pests?|Effects|Trade|Widget|Quest)$");
-    private static final Map<String, String> PREFIXES = Map.of("Enchanted", "附魔", "Tier", "阶级 ", "Requires", "需要");
     private static final Pattern PREFIXED = Pattern.compile("^(Enchanted) (.+)$");
 
     private static final Pattern LEVELLED = Pattern.compile("^\\[Lvl ?(\\d+)\\] (.+)$");
@@ -162,7 +150,7 @@ public final class PhraseBook {
 
     /** "Trade"、"Crop"、"Widget"：单独出现或紧跟在名称之后的后缀词。 */
     static String suffixWord(String w) {
-        return SUFFIXES.get(w);
+        return LocalRules.PHRASE_SUFFIXES.get(w);
     }
 
     /** 占位符值翻译：优先按完整术语表词条匹配，或剥离前后的数字与图标后翻译核心词（如 "+75 ❤ Health"）。 */
@@ -191,12 +179,12 @@ public final class PhraseBook {
         Matcher sfx = SUFFIXED.matcher(v);
         if (sfx.matches()) {
             String head = translateValue(sfx.group(1));
-            if (!head.equals(sfx.group(1)) && !head.matches(".*[A-Za-z]{3,}.*")) return head + SUFFIXES.get(sfx.group(2));
+            if (!head.equals(sfx.group(1)) && !head.matches(".*[A-Za-z]{3,}.*")) return head + LocalRules.PHRASE_SUFFIXES.get(sfx.group(2));
         }
         Matcher pfx = PREFIXED.matcher(v);
         if (pfx.matches()) {
             String rest = translateValue(pfx.group(2));
-            if (!rest.equals(pfx.group(2)) && !rest.matches(".*[A-Za-z]{3,}.*")) return PREFIXES.get(pfx.group(1)) + rest;
+            if (!rest.equals(pfx.group(2)) && !rest.matches(".*[A-Za-z]{3,}.*")) return LocalRules.PHRASE_PREFIXES.get(pfx.group(1)) + rest;
         }
         return v;
     }

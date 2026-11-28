@@ -46,7 +46,7 @@ public class WelcomeScreen extends Screen {
 
         // 3. “不再显示”按钮
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.welcome.button.dont_show"), button -> {
-            ModConfig.INSTANCE.hasSeenWelcomeScreen = true;
+            ModConfig.INSTANCE.general.hasSeenWelcomeScreen = true;
             ModConfig.save();
             ClientAccess.setScreen(this.minecraft, this.parent);
         }).bounds(x, startY + padding * 2, buttonWidth, buttonHeight).build());

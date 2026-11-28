@@ -21,7 +21,7 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 public class ChatBubbleRenderer {
     public static void render(GuiGraphicsExtractor context, Font font) {
         ModConfig config = ModConfig.INSTANCE;
-        if (config == null || !config.enableChatBubbles) return;
+        if (config == null || !config.chatBubble.enabled) return;
 
         Collection<List<ChatBubble>> stacks = ChatBubbleManager.getActiveBubbleStacks();
         if (stacks.isEmpty()) return;
@@ -39,7 +39,7 @@ public class ChatBubbleRenderer {
         int screenHeight = window.getGuiScaledHeight();
         if (screenWidth <= 0 || screenHeight <= 0) return;
 
-        double maxDist = config.chatBubbleMaxDistance;
+        double maxDist = config.chatBubble.maxDistance;
         double maxDistSq = maxDist * maxDist;
         Vec3 camPos = camera.position();
 

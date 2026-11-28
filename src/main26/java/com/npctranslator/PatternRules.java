@@ -1,6 +1,5 @@
 package com.npctranslator;
 
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -10,17 +9,6 @@ import java.util.regex.Pattern;
  * 此类文本由各部分在本地拼接而成，物品名称通过术语表或短语库翻译。
  */
 public final class PatternRules {
-    private static final Map<String, String> UNIT = Map.of("s", "秒", "m", "分钟", "h", "小时", "d", "天");
-    private static final Map<String, String> ACTION = Map.of(
-            "Instant Sell", "即时出售",
-            "Instant Buy", "即时购买",
-            "Sell Offer", "出售挂单",
-            "Buy Order", "收购订单",
-            "Claimed Sell Offer", "领取出售挂单",
-            "Claimed Buy Order", "领取收购订单",
-            "Cancelled Sell Offer", "取消出售挂单",
-            "Cancelled Buy Order", "取消收购订单");
-
     /** Bazaar 历史记录条目，在去除颜色代码后的文本上匹配。 */
     private static final Pattern HISTORY = Pattern.compile(
             "^(\\d+)([smhd]) ago (Instant Sell|Instant Buy|Claimed Sell Offer|Claimed Buy Order|Cancelled Sell Offer|Cancelled Buy Order|Sell Offer|Buy Order) of ([\\d,]+)x\\s+(.+?)(?:\\s+by\\s+(.+))?$");
@@ -36,8 +24,8 @@ public final class PatternRules {
         String item = m.group(5).trim();
         String itemZh = itemName(item);
         StringBuilder out = new StringBuilder()
-                .append("§8").append(m.group(1)).append(UNIT.get(m.group(2))).append("前 ")
-                .append("§6").append(ACTION.get(m.group(3))).append(" ")
+                .append("§8").append(m.group(1)).append(LocalRules.BAZAAR_UNITS.get(m.group(2))).append("前 ")
+                .append("§6").append(LocalRules.BAZAAR_ACTIONS.get(m.group(3))).append(" ")
                 .append("§a").append(m.group(4)).append("§7x ")
                 .append(itemColour(formatted, item)).append(itemZh);
         if (m.group(6) != null) {

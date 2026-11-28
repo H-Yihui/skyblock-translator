@@ -36,7 +36,7 @@ public final class UpdateChecker {
 
     public static void onJoin(Minecraft client) {
         ModConfig c = ModConfig.INSTANCE;
-        if (checked || c == null || !c.checkUpdates) return;
+        if (checked || c == null || !c.general.checkUpdates) return;
         checked = true;
         CompletableFuture.runAsync(() -> {
             try {

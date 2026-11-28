@@ -34,7 +34,7 @@ public final class BookText {
         for (String p : paragraphs) if (!p.trim().isEmpty()) TextCollector.record(TextCollector.BOOK, "书本", p.trim(), null);
         ModConfig c = ModConfig.INSTANCE;
         Component shown = page;
-        if (c != null && c.enabled && c.usePhrasebook && !hasEvents(page)) {
+        if (c != null && c.general.enabled && c.item.usePhrasebook && !hasEvents(page)) {
             StringBuilder out = new StringBuilder();
             boolean any = false;
             for (int i = 0; i < paragraphs.length; i++) {

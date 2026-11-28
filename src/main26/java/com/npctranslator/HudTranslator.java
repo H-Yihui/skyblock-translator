@@ -3,6 +3,7 @@ package com.npctranslator;
 import com.npctranslator.log.ModLog;
 import com.npctranslator.text.ComponentFormatting;
 import com.npctranslator.config.ModConfig;
+import com.npctranslator.config.enums.TranslationProvider;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
@@ -79,7 +80,7 @@ public final class HudTranslator {
         MutableComponent original = PlayerTeam.formatNameForTeam(team, name);
         TextCollector.record(TextCollector.SIDEBAR, "", original);
         ModConfig c = cfg();
-        if (c == null || !c.enabled || !c.translateSidebar) return original;
+        if (c == null || !c.general.enabled || !c.hud.translateSidebar) return original;
         try {
             Component t = translateLine(original);
             return t == null ? original : t.copy();
@@ -92,7 +93,7 @@ public final class HudTranslator {
         Component original = objective.getDisplayName();
         TextCollector.record(TextCollector.SIDEBAR, "标题", original);
         ModConfig c = cfg();
-        if (c == null || !c.enabled || !c.translateSidebar) return original;
+        if (c == null || !c.general.enabled || !c.hud.translateSidebar) return original;
         try {
             Component t = translateLine(original);
             return t == null ? original : t;
@@ -113,7 +114,7 @@ public final class HudTranslator {
     /** Boss 血条文本：任务目标与限时事件；其余文本保持原样。 */
     public static Component bossBar(Component original) {
         ModConfig c = cfg();
-        if (original == null || c == null || !c.enabled || !c.usePhrasebook) return original;
+        if (original == null || c == null || !c.general.enabled || !c.item.usePhrasebook) return original;
         String formatted = ComponentFormatting.toFormattedString(original);
         String key = "BOSS:" + formatted;
         Component cached = WORLD_CACHE.get(key);
@@ -129,7 +130,7 @@ public final class HudTranslator {
 
     public static Component containerTitle(Component original) {
         ModConfig c=cfg();
-        if(original==null || c==null || !c.enabled || !c.usePhrasebook)return original;
+        if(original==null || c==null || !c.general.enabled || !c.item.usePhrasebook)return original;
         String raw=ComponentFormatting.toFormattedString(original), key="MENU:"+raw;
         Component cached=WORLD_CACHE.get(key);if(cached!=null)return cached;
         String out=RuntimeText.event(raw);
@@ -142,7 +143,7 @@ public final class HudTranslator {
     public static Component modText(Component original) {
         collectModText(original);
         ModConfig c = cfg();
-        if (c == null || !c.enabled || !c.translateModTooltips || original == null) return null;
+        if (c == null || !c.general.enabled || !c.item.translateModTooltips || original == null) return null;
         WHERE.set("其他模组提示");
         try {
             if (isGrid(original)) {
@@ -206,7 +207,7 @@ public final class HudTranslator {
     public static Component worldText(Component original) {
         TextCollector.record(TextCollector.WORLD, "", original);
         ModConfig c = cfg();
-        if (c == null || !c.enabled || !c.translateWorldText || original == null) return null;
+        if (c == null || !c.general.enabled || !c.hud.translateWorldText || original == null) return null;
         WHERE.set("名称与悬浮文字");
         try {
             return lookupComponent(original);
@@ -220,7 +221,7 @@ public final class HudTranslator {
     public static void selectedItemName(GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int width, int color) {
         Component draw = null;
         ModConfig c = cfg();
-        if (c != null && c.enabled && c.translateHeldItemName) {
+        if (c != null && c.general.enabled && c.hud.translateHeldItemName) {
             try {
                 draw = translateItemName(text);
             } catch (Exception ignored) {
@@ -247,14 +248,14 @@ public final class HudTranslator {
         if (!TranslationUtil.needsTranslation(formatted)) return null;
 
         ModConfig c = cfg();
-        String out = c.usePhrasebook ? PhraseBook.translate(formatted) : null;
+        String out = c.item.usePhrasebook ? PhraseBook.translate(formatted) : null;
         if (out == null) out = EnchantHints.translateList(formatted);
         if (out == null) {
-            TranslationUtil.Template t = c.normalizeNumbers ? TranslationUtil.normalize(formatted) : TranslationUtil.Template.raw(formatted);
+            TranslationUtil.Template t = c.api.normalizeNumbers ? TranslationUtil.normalize(formatted) : TranslationUtil.Template.raw(formatted);
             String tr = TranslationDictionary.get(t.text, provider().name());
             if (tr != null && !tr.isEmpty()) {
                 out = TranslationUtil.restore(tr, t.numbers);
-            } else if (c.hudUseAI) {
+            } else if (c.hud.useAi) {
                 enqueue(t.text);
             }
         }
@@ -264,7 +265,7 @@ public final class HudTranslator {
 
     private static Component hudText(Component original, String surface) {
         ModConfig c = cfg();
-        if (original == null || c == null || !c.enabled || !c.usePhrasebook) return original;
+        if (original == null || c == null || !c.general.enabled || !c.item.usePhrasebook) return original;
         String formatted = ComponentFormatting.toFormattedString(original);
         String key = "HUD:" + surface + ":" + formatted;
         Component cached = WORLD_CACHE.get(key);
@@ -356,7 +357,7 @@ public final class HudTranslator {
         if (formatted.isEmpty()) return null;
         if (!TranslationUtil.needsTranslation(formatted)) { ModLog.DEBUG.info("skip (no English): {}", formatted); return null; }
         ModConfig c = cfg();
-        if (c.usePhrasebook && "名称与悬浮文字".equals(WHERE.get())) {
+        if (c.item.usePhrasebook && "名称与悬浮文字".equals(WHERE.get())) {
             String name = ScopedNames.world(formatted);
             if (name != null) return name;
         }
@@ -364,16 +365,16 @@ public final class HudTranslator {
         if (region != null) return region;
         String rule = PatternRules.translate(formatted);
         if (rule != null) return rule;
-        String out = c.usePhrasebook ? PhraseBook.translate(formatted) : null;
+        String out = c.item.usePhrasebook ? PhraseBook.translate(formatted) : null;
         if (out != null) { ModLog.DEBUG.info("phrasebook: {} => {}", formatted, out); return out; }
         out = EnchantHints.translateList(formatted);
         if (out != null) { ModLog.DEBUG.info("enchant list: {} => {}", formatted, out); return out; }
         out = ItemLines.bulletName(formatted);
         if (out != null) { ModLog.DEBUG.info("name: {} => {}", formatted, out); return out; }
-        TranslationUtil.Template t = c.normalizeNumbers ? TranslationUtil.normalize(formatted) : TranslationUtil.Template.raw(formatted);
+        TranslationUtil.Template t = c.api.normalizeNumbers ? TranslationUtil.normalize(formatted) : TranslationUtil.Template.raw(formatted);
         String tr = TranslationDictionary.get(t.text, provider().name());
         if (tr != null && !tr.isEmpty()) { ModLog.DEBUG.info("dictionary: {} => {}", t.text, tr); return TranslationUtil.restore(tr, t.numbers); }
-        if (c.hudUseAI) {
+        if (c.hud.useAi) {
             enqueue(t.text);
             if (ModLog.isDebugMode()) ModLog.DEBUG.info("queued for AI ({}): {}{}", provider(), t.text, FAILED.containsKey(t.text) ? " [failed recently]" : "");
         } else {
@@ -384,7 +385,7 @@ public final class HudTranslator {
 
     private static String cHudTranslation(String formatted, String surface) {
         ModConfig c = cfg();
-        return c != null && c.usePhrasebook ? HudText.translate(formatted, surface) : null;
+        return c != null && c.item.usePhrasebook ? HudText.translate(formatted, surface) : null;
     }
 
     /** 复用背包提示框翻译中已存入词典的物品名称。 */
@@ -398,24 +399,24 @@ public final class HudTranslator {
         ModConfig c = cfg();
         // 与物品提示框第一行保持一致的匹配顺序，确保两处显示相同的名称
         String named = TableNames.translateReforgedName(formatted);
-        if (named == null && c.usePhrasebook) named = PhraseBook.translate(formatted);
+        if (named == null && c.item.usePhrasebook) named = PhraseBook.translate(formatted);
         if (named == null) named = TableNames.translateName(formatted);
         if (named == null) named = ItemLines.bulletName(formatted);
         if (named == null) named = ItemLines.looseName(formatted);
         if (named != null) return remember(formatted, named);
-        TranslationUtil.Template t = c.normalizeNumbers ? TranslationUtil.normalize(formatted) : TranslationUtil.Template.raw(formatted);
+        TranslationUtil.Template t = c.api.normalizeNumbers ? TranslationUtil.normalize(formatted) : TranslationUtil.Template.raw(formatted);
         // 1) 查询提示框翻译写入的词典（优先当前配置服务商，再回退任意服务商）
         String tr = TranslationDictionary.get(t.text, provider().name());
         if (tr == null || tr.isEmpty()) {
-            for (ModConfig.TranslationProvider p : ModConfig.TranslationProvider.values()) {
+            for (TranslationProvider p : TranslationProvider.values()) {
                 tr = TranslationDictionary.get(t.text, p.name());
                 if (tr != null && !tr.isEmpty()) break;
             }
         }
         String out = (tr != null && !tr.isEmpty()) ? TranslationUtil.restore(tr, t.numbers) : null;
         // 2) 短语库，3) 术语表精确匹配
-        if (out == null && c.usePhrasebook) out = PhraseBook.translate(formatted);
-        if (out == null && c.useGlossary) {
+        if (out == null && c.item.usePhrasebook) out = PhraseBook.translate(formatted);
+        if (out == null && c.api.useGlossary) {
             String plain = TranslationUtil.stripColorCodes(formatted).trim();
             String g = Glossary.index().exact(plain);
             if (g != null && !g.equals(plain)) {
@@ -423,7 +424,7 @@ public final class HudTranslator {
                 out = lead + g;
             }
         }
-        if (out == null && c.hudUseAI) enqueue(t.text);
+        if (out == null && c.hud.useAi) enqueue(t.text);
         return remember(formatted, out);
     }
 
@@ -454,8 +455,8 @@ public final class HudTranslator {
         List<String> batch = new ArrayList<>();
         try {
             ModConfig c = cfg();
-            if (c == null || !c.enabled || QUEUE.isEmpty() || !NPCTranslatorClient.aiAllowed()) return;
-            ModConfig.TranslationProvider p = provider();
+            if (c == null || !c.general.enabled || QUEUE.isEmpty() || !NPCTranslatorClient.aiAllowed()) return;
+            TranslationProvider p = provider();
             if (!NPCTranslatorClient.isProviderUsable(p)) return;
             String s;
             while (batch.size() < 40 && (s = QUEUE.poll()) != null) batch.add(s);
@@ -489,9 +490,9 @@ public final class HudTranslator {
         }
     }
 
-    private static ModConfig.TranslationProvider provider() {
+    private static TranslationProvider provider() {
         ModConfig c = cfg();
-        return c.autoItemProvider != null ? c.autoItemProvider : ModConfig.TranslationProvider.CUSTOM;
+        return c.api.autoItemProvider != null ? c.api.autoItemProvider : TranslationProvider.CUSTOM;
     }
 
     private static ModConfig cfg() {

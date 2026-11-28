@@ -59,7 +59,7 @@ public final class TextToSpeech {
     public static void speak(String text) {
         if (text == null || text.trim().isEmpty()) return;
         ModConfig cfg = ModConfig.INSTANCE;
-        if (!cfg.enableTts) return;
+        if (!cfg.tts.enabled) return;
 
         start();
 
@@ -73,7 +73,7 @@ public final class TextToSpeech {
     // 消费线程内串行播放，阻塞到当前片段读完，避免语音重叠。
     private static void playNow(String text) {
         ModConfig cfg = ModConfig.INSTANCE;
-        playGoogleTts(text, NPCTranslatorClient.getEffectiveLanguageCode(), cfg.ttsSpeed, cfg.ttsPitch);
+        playGoogleTts(text, NPCTranslatorClient.getEffectiveLanguageCode(), cfg.tts.speed, cfg.tts.pitch);
     }
 
     // 依次尝试多个 Google TTS 入口与语言代码，取到音频后交给平台播放器。

@@ -69,9 +69,6 @@ public final class TextCollector {
 
     /** 1.5.1-zh.3-beta.5 版本的旧文件（仅记录菜单物品），首次加载时会自动迁移转换。 */
     private static final File OLD_FILE = ModPaths.LEGACY_MENU_TEXT.toFile();
-    private static final String HEADER = "类别\t位置\t英文（数字为 {0}）\t原文示例\t当前译文\n";
-    private static final int LIMIT = 200000;
-    private static final Pattern CJK = Pattern.compile("[\\u4e00-\\u9fff]");
 
     /** 已写入的“类别 + 模板”集合。 */
     private static final Set<String> SEEN = ConcurrentHashMap.newKeySet();
@@ -98,12 +95,6 @@ public final class TextCollector {
         FLUSHER.scheduleWithFixedDelay(TextCollector::flush, 2, 2, TimeUnit.SECONDS);
     }
 
-    /** 玩家聊天、私聊与频道消息不属于游戏内固定文本，不予采集。 */
-    private static final Pattern PLAYER_CHAT = Pattern.compile(
-            "^(?:(?:Guild|Party|Officer|Co-op|Coop) > |(?:From|To) (?:\\[[A-Z+]+\\] )?[A-Za-z0-9_]{1,16}: "
-            + "|(?:\\[\\d+\\] (?:\\S{1,3} )?)?\\[(?:VIP\\+?|MVP\\+{0,2}|YOUTUBE|ADMIN|GM|OWNER|MOD|HELPER|STAFF|PIG\\+{3}|INNIT|MCP|EVENTS)\\] [A-Za-z0-9_]{1,16}(?: \\S{1,4})?: "
-            + "|\\[\\d+\\] (?:\\S{1,3} )?[A-Za-z0-9_]{1,16}(?: \\S{1,4})?: )");
-
     /**
      * 带完整颜色代码的提示框样本（config/npcTranslator/tooltips.jsonl，每行一个 JSON 对象）：
      * 用于离线回放并校验翻译后提示框的断行、合并与颜色排版。
@@ -112,11 +103,6 @@ public final class TextCollector {
     public static final File SAMPLES = ModPaths.TOOLTIP_SAMPLES.toFile();
     private static final Set<String> SAMPLE_KEYS = new HashSet<>();
     private static boolean samplesLoaded = false;
-
-    /** Hypixel 为 Tab 列表占位条目生成的随机档案名（例如 "7s8ju6w488"）。 */
-    private static final Pattern RANDOM_NAME = Pattern.compile("(?=.*\\d)(?=.*[a-z])[a-z0-9]{8,12}");
-    private static final Pattern NAME_END = Pattern.compile("$|[!.,:;)\\]]| (?:for|to|from|at|each|in|and|with|was|has|have|is)\\b");
-    private static final Pattern COUNT_X = Pattern.compile("\\{\\d+\\}x ");
 
     private static volatile Pattern selfName;
     private static volatile boolean selfNameLooked = false;
@@ -230,7 +216,7 @@ public final class TextCollector {
         ModPaths.ensureDir();
         boolean header = !FILE.exists();
         try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE, true), StandardCharsets.UTF_8)) {
-            if (header) w.write(HEADER);
+            if (header) w.write(TextCollectorPatterns.HEADER);
             String row;
             while ((row = PENDING.poll()) != null) w.write(row + "\n");
         } catch (Exception e) {
@@ -280,11 +266,11 @@ public final class TextCollector {
         if (plain.isEmpty() || !TranslationUtil.needsTranslation(plain)) return;
         // 已含中文的行属于本模组自身的输出（译文、提示），而非游戏英文原文
         if (hasChinese(plain)) return;
-        if (type.equals(CHAT) && !plain.startsWith("[NPC]") && PLAYER_CHAT.matcher(plain).find()) return;
+        if (type.equals(CHAT) && !plain.startsWith("[NPC]") && TextCollectorPatterns.PLAYER_CHAT.matcher(plain).find()) return;
         load();
         String level = OrderBookText.collectionTemplate(plain);
         String template = level == null ? foldItems(TranslationUtil.normalize(plain).text) : level;
-        if (SEEN.size() > LIMIT || !SEEN.add(type + "\t" + template)) return;
+        if (SEEN.size() > TextCollectorPatterns.LIMIT || !SEEN.add(type + "\t" + template)) return;
         String cur = current;
         if (cur == null) cur = lookup(type, formatted.trim());
         cur = cur == null ? "" : anonymize(TranslationUtil.stripColorCodes(cur).trim());
@@ -315,7 +301,7 @@ public final class TextCollector {
                 if (p.length < 3) continue;
                 // 清理旧版本写入的行：丢弃模组自身的中文输出并匿名化玩家名
                 if (hasChinese(p[2])) { changed = true; continue; }
-                if (p[0].equals(TAB) && p.length > 3 && RANDOM_NAME.matcher(p[3]).matches()) { changed = true; continue; }
+                if (p[0].equals(TAB) && p.length > 3 && TextCollectorPatterns.RANDOM_NAME.matcher(p[3]).matches()) { changed = true; continue; }
                 String clean = anonymize(line);
                 if (!clean.equals(line)) { changed = true; p = clean.split("\t", -1); }
                 String level = OrderBookText.collectionTemplate(p[2]);
@@ -344,9 +330,8 @@ public final class TextCollector {
                 ModLog.COLLECTOR.warn("备份采集文本文件失败：{}", e.getMessage());
                 return;
             }
-            ModPaths.ensureDir();
-        try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE), StandardCharsets.UTF_8)) {
-                w.write(HEADER);
+            try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE), StandardCharsets.UTF_8)) {
+                w.write(TextCollectorPatterns.HEADER);
                 for (String row : kept) w.write(row + "\n");
             } catch (Exception e) {
                 ModLog.COLLECTOR.warn("重写清理后的采集文本文件失败：{}", e.getMessage());
@@ -355,7 +340,7 @@ public final class TextCollector {
     }
 
     private static boolean hasChinese(String s) {
-        return CJK.matcher(s.replace("{玩家}", "").replace("{物品}", "")).find();
+        return TextCollectorPatterns.CJK.matcher(s.replace("{玩家}", "").replace("{物品}", "")).find();
     }
 
     /** 旧版列顺序：菜单, 类型 (名称/描述), 英文, 原文示例, 当前译文。 */
@@ -375,7 +360,7 @@ public final class TextCollector {
         }
         ModPaths.ensureDir();
         try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE), StandardCharsets.UTF_8)) {
-            w.write(HEADER);
+            w.write(TextCollectorPatterns.HEADER);
             for (String row : rows) w.write(row + "\n");
         } catch (Exception e) {
             ModLog.COLLECTOR.warn("迁移写入采集文本文件失败：{}", e.getMessage());
@@ -406,7 +391,7 @@ public final class TextCollector {
     static String foldItems(String template) {
         if (template == null || template.indexOf("x ") < 0) return template;
         try {
-            Matcher m = COUNT_X.matcher(template);
+            Matcher m = TextCollectorPatterns.COUNT_X.matcher(template);
             StringBuilder sb = new StringBuilder();
             int last = 0;
             while (m.find()) {
@@ -420,7 +405,7 @@ public final class TextCollector {
                     String trimmed = cand.replaceAll("[!.,:]+$", "");
                     if (trimmed.isEmpty() || TableNames.exact(trimmed) == null) continue;
                     // 物品名必须位于短语末尾（例如 "… for"、"!" 或行尾），避免误把 "Fine" 等前缀词当作完整物品名
-                    if (!NAME_END.matcher(rest.substring(trimmed.length())).lookingAt()) continue;
+                    if (!TextCollectorPatterns.NAME_END.matcher(rest.substring(trimmed.length())).lookingAt()) continue;
                     sb.append(template, last, start).append("{物品}");
                     last = start + trimmed.length();
                     break;

@@ -135,11 +135,18 @@ tasks.register('engineTest', JavaExec) {
     mainClass = 'com.npctranslator.engine.TranslationEngineTest'
 }
 
-// Behavioral regressions run through engineTest rather than JUnit discovery.
+// 通过 test.runtimeClasspath 运行配置分组迁移与内置规则加载回归，无需启动 Minecraft。
+tasks.register('configTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.npctranslator.config.ConfigAndRulesTest'
+}
+
+// Behavioral regressions run through engineTest / configTest rather than JUnit discovery.
 tasks.named('test') {
     failOnNoDiscoveredTests = false
 }
 
 tasks.named('check') {
-    dependsOn engineTest
+    dependsOn engineTest, configTest
 }

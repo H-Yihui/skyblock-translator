@@ -30,13 +30,13 @@ public class ChatBubbleManager {
 
     public static void onChatMessage(String msgId, String rawText, String translatedDialogue) {
         ModConfig config = ModConfig.INSTANCE;
-        if (config == null || !config.enableChatBubbles) return;
+        if (config == null || !config.chatBubble.enabled) return;
 
         String clean = stripColor(rawText).trim();
         if (clean.length() < 3) return;
 
         boolean isNpc = clean.contains("[NPC] ") || clean.contains("[NPC]");
-        if (config.chatBubbleNpcOnly && !isNpc) return;
+        if (config.chatBubble.npcOnly && !isNpc) return;
 
         String speaker = "";
         String dialogue = "";
@@ -64,7 +64,7 @@ public class ChatBubbleManager {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null || client.player == null) return;
 
-        double maxDist = config.chatBubbleMaxDistance;
+        double maxDist = config.chatBubble.maxDistance;
         double maxDistSq = maxDist * maxDist;
         Entity matchedEntity = null;
         double closestDistSq = Double.MAX_VALUE;
@@ -98,7 +98,7 @@ public class ChatBubbleManager {
                     : matchedEntity.getY() + matchedEntity.getEyeHeight() + 0.45;
             bz = matchedEntity.getZ();
         } else {
-            if (config.chatBubbleNpcOnly) return;
+            if (config.chatBubble.npcOnly) return;
             var look = client.player.getLookAngle();
             var eye = client.player.getEyePosition();
             bx = eye.x + look.x * 2.5;
@@ -107,7 +107,7 @@ public class ChatBubbleManager {
         }
 
         // 动态持续时间：根据文本长度提供足够的阅读时间（65ms/字符）
-        long baseDuration = config.chatBubbleDuration * 1000L;
+        long baseDuration = config.chatBubble.duration * 1000L;
         long dynamicDuration = 4000L + (long) (bubbleText.length() * 65L);
         long durationMs = Math.min(22000L, Math.max(baseDuration, dynamicDuration));
 
