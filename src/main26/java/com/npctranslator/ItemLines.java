@@ -1,7 +1,8 @@
 package com.npctranslator;
 
-import com.npctranslator.text.ComponentFormatting;
 import com.npctranslator.config.ModConfig;
+import com.npctranslator.log.ModLog;
+import com.npctranslator.text.ComponentFormatting;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -178,7 +179,7 @@ public final class ItemLines {
                         if (!TranslationUtil.placeholdersMatch(template, e.getValue())) continue;
                         if (unchanged(template, e.getValue())) {
                             UNCHANGED.add(template);
-                            HudTranslator.debugLog("AI left the line untranslated: " + template);
+                            ModLog.DEBUG.info("AI left the line untranslated: {}", template);
                             continue;
                         }
                         TranslationDictionary.put(template, e.getValue(), ns);

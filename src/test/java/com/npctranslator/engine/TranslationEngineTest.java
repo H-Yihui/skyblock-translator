@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.SSLHandshakeException;
 
-/** 纯 JDK 行为回归入口；无需 Fabric 或测试框架即可运行。 */
+/** 调度器行为回归入口；通过 Gradle engineTest 执行，无需启动 Minecraft 或引入第三方测试框架。 */
 public final class TranslationEngineTest {
     public static void main(String[] args) throws Exception {
         fixedCapacityAndFifo();

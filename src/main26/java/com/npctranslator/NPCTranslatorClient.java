@@ -188,15 +188,6 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     /** 加载配置与本地数据，并启动 HUD 翻译和语音等后台服务。 */
     private static void initializeServices() {
-        // 将纯 JDK 调度引擎日志桥接到模组统一 SLF4J 日志门面
-        TranslationEngine.setLogSink((level, message) -> {
-            switch (level) {
-                case ERROR -> ModLog.ENGINE.error("{}", message);
-                case WARNING -> ModLog.ENGINE.warn("{}", message);
-                case INFO -> ModLog.ENGINE.info("{}", message);
-                default -> ModLog.ENGINE.debug("{}", message);
-            }
-        });
         TranslationDictionary.load();
         ModConfig.load();
         reloadConfig();
@@ -695,9 +686,9 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                     })))
                                     .then(LiteralArgumentBuilder.literal("debug")
                                             .executes(context -> {
-                                                HudTranslator.debug = !HudTranslator.debug;
+                                                boolean enabled = ModLog.toggleDebugMode();
                                                 Minecraft mc = Minecraft.getInstance();
-                                                mc.player.sendSystemMessage(Component.literal(HudTranslator.debug
+                                                mc.player.sendSystemMessage(Component.literal(enabled
                                                         ? "[翻译调试] 已开启：其他模组提示行的处理过程会写进 logs/latest.log，再输入一次关闭"
                                                         : "[翻译调试] 已关闭").withStyle(ChatFormatting.AQUA));
                                                 return 1;
@@ -1522,7 +1513,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                         client) instanceof AbstractContainerScreen<?> cs)
                     collectMenu(client, cs);
             } catch (Throwable t) {
-                HudTranslator.debugLog("menu collect: " + t);
+                ModLog.DEBUG.info("menu collect: {}", t);
             }
         }
         if (config == null || !config.enabled)
@@ -1551,7 +1542,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     }
                 }
                 PAGE_EMPTY.clear();
-                HudTranslator.debugLog("page re-translate: " + menu + ", removed " + n);
+                ModLog.DEBUG.info("page re-translate: {}, removed {}", menu, n);
             }
             translatePage(client, screen, true);
             return;
@@ -2517,8 +2508,8 @@ public class NPCTranslatorClient implements ClientModInitializer {
             boolean grid = HudTranslator.isGrid(line); // Skyblocker 价格表格行：文本存放在单元格内
             if (!grid && (plain.isBlank() || own.contains(plain)))
                 continue;
-            if (HudTranslator.debug)
-                HudTranslator.debugLog("item hook, mod line: " + ComponentFormatting.toFormattedString(line));
+            if (ModLog.isDebugMode())
+                ModLog.DEBUG.info("item hook, mod line: {}", ComponentFormatting.toFormattedString(line));
             Component t = HudTranslator.modText(line);
             if (t != null) {
                 tooltip.set(i, t);
@@ -3289,7 +3280,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         if (config.translateModTooltips) {
             Set<String> known = System.currentTimeMillis() - lastItemLinesAt < 250 ? lastItemLines
                     : Collections.emptySet();
-            if (HudTranslator.debug) {
+            if (ModLog.isDebugMode()) {
                 StringBuilder sb = new StringBuilder(
                         "rendered tooltip (" + out.size() + " lines, item lines known: " + known.size() + "):");
                 for (Component line : out) {
@@ -3299,7 +3290,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                             : known.contains(line.getString()) ? "[item] " : "[mod]  ")
                             .append(ComponentFormatting.toFormattedString(line));
                 }
-                HudTranslator.debugLog(sb.toString());
+                ModLog.DEBUG.info("{}", sb);
             }
             for (int i = 0; i < out.size(); i++) {
                 Component line = out.get(i);

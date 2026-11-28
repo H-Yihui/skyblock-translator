@@ -39,10 +39,6 @@ public final class HudTranslator {
     private static final Map<String, Long> FAILED = new ConcurrentHashMap<>();
     private static ScheduledExecutorService executor;
 
-    // ── /translate debug ──
-    public static volatile boolean debug = false;
-    private static final Set<String> DEBUG_SEEN = ConcurrentHashMap.newKeySet();
-
     /** 记录当前正在查询的文本展示位置，供翻译覆盖率统计使用。 */
     private static final ThreadLocal<String> WHERE = new ThreadLocal<>();
 
@@ -193,16 +189,9 @@ public final class HudTranslator {
             return true;
         } catch (Throwable t) {
             gridBroken = true;
-            debugLog("grid line not supported: " + t);
+            ModLog.DEBUG.info("grid line not supported: {}", t);
             return false;
         }
-    }
-
-    /** 记录一条翻译过程调试日志（每条不同消息仅输出一次）。 */
-    public static void debugLog(String msg) {
-        if (!debug) return;
-        if (DEBUG_SEEN.size() > 4000) DEBUG_SEEN.clear();
-        if (DEBUG_SEEN.add(msg)) ModLog.DEBUG.info("{}", msg);
     }
 
     /** 判断 worldText 当前是否已有译文（用于刷新已缓存的 TextDisplay）。 */
@@ -300,7 +289,7 @@ public final class HudTranslator {
             boolean any = false;
             for (Component cell : cells) {
                 Component t = cell == null ? null : (isGrid(cell) ? gridText(cell) : lookupComponent(cell));
-                if (debug && cell != null) debugLog("grid cell: " + ComponentFormatting.toFormattedString(cell) + (t != null ? " => " + ComponentFormatting.toFormattedString(t) : " (not yet)"));
+                if (ModLog.isDebugMode() && cell != null) ModLog.DEBUG.info("grid cell: {}{}", ComponentFormatting.toFormattedString(cell), t != null ? " => " + ComponentFormatting.toFormattedString(t) : " (not yet)");
                 if (t != null) any = true;
                 out.add(t != null ? t : cell);
             }
@@ -310,7 +299,7 @@ public final class HudTranslator {
             for (Component s : line.getSiblings()) m.append(s);
             return m;
         } catch (Throwable t) {
-            debugLog("grid line failed: " + t);
+            ModLog.DEBUG.info("grid line failed: {}", t);
             return null;
         }
     }
@@ -365,7 +354,7 @@ public final class HudTranslator {
     /** 先查短语库再查词典；未知文本行入队等待后台 AI 批量翻译。 */
     private static String lookupLine0(String formatted) {
         if (formatted.isEmpty()) return null;
-        if (!TranslationUtil.needsTranslation(formatted)) { debugLog("skip (no English): " + formatted); return null; }
+        if (!TranslationUtil.needsTranslation(formatted)) { ModLog.DEBUG.info("skip (no English): {}", formatted); return null; }
         ModConfig c = cfg();
         if (c.usePhrasebook && "名称与悬浮文字".equals(WHERE.get())) {
             String name = ScopedNames.world(formatted);
@@ -376,19 +365,19 @@ public final class HudTranslator {
         String rule = PatternRules.translate(formatted);
         if (rule != null) return rule;
         String out = c.usePhrasebook ? PhraseBook.translate(formatted) : null;
-        if (out != null) { debugLog("phrasebook: " + formatted + " => " + out); return out; }
+        if (out != null) { ModLog.DEBUG.info("phrasebook: {} => {}", formatted, out); return out; }
         out = EnchantHints.translateList(formatted);
-        if (out != null) { debugLog("enchant list: " + formatted + " => " + out); return out; }
+        if (out != null) { ModLog.DEBUG.info("enchant list: {} => {}", formatted, out); return out; }
         out = ItemLines.bulletName(formatted);
-        if (out != null) { debugLog("name: " + formatted + " => " + out); return out; }
+        if (out != null) { ModLog.DEBUG.info("name: {} => {}", formatted, out); return out; }
         TranslationUtil.Template t = c.normalizeNumbers ? TranslationUtil.normalize(formatted) : TranslationUtil.Template.raw(formatted);
         String tr = TranslationDictionary.get(t.text, provider().name());
-        if (tr != null && !tr.isEmpty()) { debugLog("dictionary: " + t.text + " => " + tr); return TranslationUtil.restore(tr, t.numbers); }
+        if (tr != null && !tr.isEmpty()) { ModLog.DEBUG.info("dictionary: {} => {}", t.text, tr); return TranslationUtil.restore(tr, t.numbers); }
         if (c.hudUseAI) {
             enqueue(t.text);
-            debugLog("queued for AI (" + provider() + "): " + t.text + (FAILED.containsKey(t.text) ? " [failed recently]" : ""));
+            if (ModLog.isDebugMode()) ModLog.DEBUG.info("queued for AI ({}): {}{}", provider(), t.text, FAILED.containsKey(t.text) ? " [failed recently]" : "");
         } else {
-            debugLog("not translated (hudUseAI off): " + t.text);
+            ModLog.DEBUG.info("not translated (hudUseAI off): {}", t.text);
         }
         return null;
     }
@@ -481,10 +470,10 @@ public final class HudTranslator {
                 if (tr != null && TranslationUtil.placeholdersMatch(tpl, tr)) {
                     TranslationDictionary.put(tpl, tr, p.name());
                     changed = true;
-                    debugLog("AI ok: " + tpl + " => " + tr);
+                    ModLog.DEBUG.info("AI ok: {} => {}", tpl, tr);
                 } else {
                     FAILED.put(tpl, now);
-                    debugLog("AI rejected: " + tpl + " => " + tr);
+                    ModLog.DEBUG.info("AI rejected: {} => {}", tpl, tr);
                 }
                 PENDING.remove(tpl);
             }
@@ -496,7 +485,7 @@ public final class HudTranslator {
                 PENDING.remove(tpl);
             }
             ModLog.HUD.warn("HUD 批量翻译失败：{}", e.getMessage());
-            debugLog("AI batch failed (" + batch.size() + " lines): " + e);
+            ModLog.DEBUG.info("AI batch failed ({} lines): {}", batch.size(), e);
         }
     }
 

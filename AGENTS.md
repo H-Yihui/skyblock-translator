@@ -10,7 +10,7 @@
 
 - **初始化与拦截**：`NPCTranslatorClient.onInitializeClient()` 加载配置、词典并注册 Fabric 事件、命令、按键和后台服务。Mixin 拦截物品提示框、聊天、HUD、世界标签及其他模组文本。
 - **翻译链路**：显示文本 → 当前场景的本地规则、表格和短语匹配 → 缓存词典 → 可选的异步 AI 补译 → 保留格式后显示。`ItemLines` 负责提示行规划、断行合并、批量补译与输出组装；`HudTranslator` 将未命中文本入队，不阻塞渲染。
-- **统一调度**：`engine/TranslationEngine` 是纯 JDK 的有界 FIFO 任务队列，通过固定／自动并发和固定／线性退避策略消费 `Callable`。所有联网翻译从 `getTranslatedTextAsync()` 入队，只有消费者调用私有 `getTranslatedTextRaw()`；更新检查和 TTS 下载不属于翻译任务。`ItemLines` 直接提交批次 future，不得恢复局部并发波次或在消费者内阻塞等待子任务。
+- **统一调度**：`engine/TranslationEngine` 是基于有界 FIFO 任务队列的统一调度器，通过固定／自动并发和固定／线性退避策略消费 `Callable`。所有联网翻译从 `getTranslatedTextAsync()` 入队，只有消费者调用私有 `getTranslatedTextRaw()`；更新检查和 TTS 下载不属于翻译任务。`ItemLines` 直接提交批次 future，不得恢复局部并发波次或在消费者内阻塞等待子任务。
 - **模板与持久化**：`TranslationUtil` 将动态数字归一化为 `{0}`、`{1}` 等占位符。`TranslationDictionary` 将结果保存至游戏目录的 `config/npc_translator_dict.json`，按服务商、菜单划分命名空间，并保留共享回退。用户术语表、短语库优先于内置数据。
 - **来源控制**：`ModConfig.TranslationSource` 区分仅校对表、校对表加社区语料、包含 AI 三种模式。纯本地模式不能意外发起 AI 请求或复用被禁用的 AI 译文。
 - **采集链路**：`TextCollector` → 本地 `config/npc_translator_text.tsv` → 汇总工作簿 → 人工校对 → 重新生成随包 JSON。`Coverage` 和 `TranslationReport` 分别提供缺失文本统计与提示框问题报告。
@@ -43,7 +43,7 @@ POSIX 环境使用 `./gradlew`，参数相同。默认目标为 `26.3`。产物�
 
 - **Windows 一键构建**：执行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1` 或运行 `一键编译.bat`。脚本可能下载 Temurin 25 至 `jdk/`，读取系统代理，依次清理并构建两个目标，再将 jar 复制到仓库的上一级目录。
 - **运行模组**：将对应版本的 jar 安装到 Fabric 客户端，并安装 Fabric API、YACL 和 ModMenu。原版 NPC & Items Translator 与本项目共用模组 ID，需先移除。使用 `Z` 或 `/translate` 打开设置。
-- **测试与 lint**：`gradlew engineTest` 运行纯 JDK 调度器行为回归，并由 `check`／`build` 调用。未配置 lint。开发客户端可用 `.\gradlew.bat runClient "-PmcTarget=26.2"`（或 `26.3`）启动；不使用游戏启动器的账号和配置。Gradle 工具链受阻时，可按 `README.md` 的 `javac`／`java` 命令独立运行回归。
+- **测试与 lint**：`gradlew engineTest` 运行调度器行为回归（不依赖第三方测试框架），并由 `check`／`build` 调用。未配置 lint。开发客户端可用 `.\gradlew.bat runClient "-PmcTarget=26.2"`（或 `26.3`）启动；不使用游戏启动器的账号和配置。
 
 数据维护使用 Python 3；工作簿导入、汇总依赖 `openpyxl`，缺少时可执行 `python -m pip install openpyxl`。
 
@@ -120,6 +120,7 @@ python tools/export_skyblockzh.py <SkyBlockZH根目录> <已存在的输出目�
 ## 日志规范
 
 - 全仓模组运行时日志统一通过 `com.npctranslator.log.ModLog` 写入名为 `NPCTranslator` 的 SLF4J Logger，输出格式统一为 `(NPCTranslator) [模块名] 消息`，禁止在业务代码中直接使用 `System.out`、`System.err`、`e.printStackTrace()` 或裸 `java.util.logging`。
+- 日志相关的全部功能职责（模块前缀、`ModLog.isDebugMode()` / `toggleDebugMode()` 诊断开关与去重等）集中收口在 `ModLog`；业务模块不得私自封装 `logDebug`、`debugLog`、`formatLog` 等二次日志包装方法，全仓所有打日志位置统一直接采用 `ModLog.<模块>.<级别>(模板, 参数...)`。
 - 预定义模块标签按大功能划分：`[Client]`、`[API]`、`[Engine]`、`[Data]`、`[Dict]`、`[HUD]`、`[Debug]`、`[Config]`、`[Collector]`、`[TTS]`。
-- `engine/TranslationEngine` 保持纯 JDK 零外部依赖，通过 `TranslationEngine.setLogSink(...)` 在客户端初始化时桥接到 `ModLog.ENGINE`；高频任务流转事件（`enqueue`、`start`、`completed`、`cancel`、`cancelled-finished`、`retry`、`retry-ready`）默认使用 `DEBUG` 级别（仅写入 `logs/debug.log`），异常与队列拒绝使用 `WARN` 级别，严禁在引擎日志中输出任务正文、密钥或完整 URL。
-- `/translate debug` 诊断日志通过 `ModLog.DEBUG.info(...)` 在开关开启时写入 `logs/latest.log`。
+- `engine/TranslationEngine` 直接通过 `ModLog.ENGINE` 输出调度日志，不再维护 `LogSink` / `System.Logger` 回退；高频任务流转事件（`enqueue`、`start`、`completed`、`cancel`、`cancelled-finished`、`retry`、`retry-ready`）默认使用 `DEBUG` 级别（仅写入 `logs/debug.log`），异常与队列拒绝使用 `WARN` 级别，严禁在引擎日志中输出任务正文、密钥或完整 URL。
+- `/translate debug` 诊断日志通过 `ModLog.DEBUG.info(...)` 在开关开启时经 `ModLog` 去重后写入 `logs/latest.log`。

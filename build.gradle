@@ -128,7 +128,7 @@ publishing {
 	}
 }
 
-// The scheduler regression runner uses only the JDK, without Minecraft or a test framework.
+// 通过 test.runtimeClasspath 运行调度器行为回归，无需启动 Minecraft 或引入测试框架。
 tasks.register('engineTest', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath

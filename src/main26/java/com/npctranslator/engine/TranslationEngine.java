@@ -1,5 +1,7 @@
 package com.npctranslator.engine;
 
+import com.npctranslator.log.ModLog;
+
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.util.ArrayDeque;
@@ -24,8 +26,6 @@ public final class TranslationEngine implements AutoCloseable {
     public static final TranslationEngine INSTANCE = new TranslationEngine();
 
     private static final int MAX_OUTSTANDING = 512;
-    private static final System.Logger FALLBACK_LOGGER = System.getLogger("NPCTranslator");
-    private static volatile LogSink logSink;
 
     // 队列、尝试次数与调度策略共用同一把锁；任务执行、日志写出和 future 回调不持锁。
     private final Object lock = new Object();
@@ -64,7 +64,7 @@ public final class TranslationEngine implements AutoCloseable {
         }
         dispatcher.shutdownNow();
         ioExecutor.shutdownNow();
-        log(System.Logger.Level.INFO, "close", state, "cancelled=" + cancelled.size());
+        ModLog.ENGINE.info("close {} cancelled={}", state, cancelled.size());
         completeCancellations(cancelled);
     }
 
@@ -118,17 +118,12 @@ public final class TranslationEngine implements AutoCloseable {
             state = snapshotLocked(job);
         }
         if (rejection != null) {
-            log(System.Logger.Level.WARNING, rejection, state, "capacity=" + MAX_OUTSTANDING);
+            ModLog.ENGINE.warn("{} {} capacity={}", rejection, state, MAX_OUTSTANDING);
             return CompletableFuture.failedFuture(new RejectedExecutionException(
                     rejection.equals("queue-full") ? "Translation task queue is full" : "Translation engine is closed"));
         }
-        log(System.Logger.Level.DEBUG, "enqueue", state, "");
+        ModLog.ENGINE.debug("enqueue {}", state);
         return job.future;
-    }
-
-    /** 注入外部日志回调，使宿主环境可将调度日志统一接入 SLF4J 等日志框架；传 null 则回退为 JDK 默认日志。 */
-    public static void setLogSink(LogSink sink) {
-        logSink = sink;
     }
 
     public void configure(Settings newSettings) {
@@ -154,10 +149,9 @@ public final class TranslationEngine implements AutoCloseable {
             state = snapshotLocked(null);
             requestDispatchLocked();
         }
-        log(System.Logger.Level.INFO, "configure", state,
-                "mode=" + newSettings.concurrencyMode() + " maximum=" + newSettings.maxConcurrency()
-                        + " backoff=" + newSettings.backoffMode() + " timeoutRetries=" + newSettings.timeoutRetries()
-                        + " backoffMillis=" + newSettings.backoffMillis());
+        ModLog.ENGINE.info("configure {} mode={} maximum={} backoff={} timeoutRetries={} backoffMillis={}",
+                state, newSettings.concurrencyMode(), newSettings.maxConcurrency(),
+                newSettings.backoffMode(), newSettings.timeoutRetries(), newSettings.backoffMillis());
         logLimitChange(previousLimit, state);
     }
 
@@ -168,7 +162,7 @@ public final class TranslationEngine implements AutoCloseable {
             cancelled = cancelAllLocked();
             state = snapshotLocked(null);
         }
-        log(System.Logger.Level.INFO, "cancel-all", state, "cancelled=" + cancelled.size());
+        ModLog.ENGINE.info("cancel-all {} cancelled={}", state, cancelled.size());
         completeCancellations(cancelled);
     }
 
@@ -211,7 +205,7 @@ public final class TranslationEngine implements AutoCloseable {
             requestDispatchLocked();
         }
         if (thread != null) thread.interrupt();
-        log(System.Logger.Level.DEBUG, "cancel", state, "interrupt=" + interrupt);
+        ModLog.ENGINE.debug("cancel {} interrupt={}", state, interrupt);
         return job.future.cancelDirect(interrupt);
     }
 
@@ -260,7 +254,7 @@ public final class TranslationEngine implements AutoCloseable {
         Throwable failure = null;
         try {
             if (shouldRun) {
-                log(System.Logger.Level.DEBUG, "start", state, "");
+                ModLog.ENGINE.debug("start {}", state);
                 result = attempt.job.task.call();
             }
         } catch (Throwable failed) {
@@ -312,15 +306,16 @@ public final class TranslationEngine implements AutoCloseable {
         }
         long durationMillis = attempt.startedNanos == 0 ? 0
                 : TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - attempt.startedNanos);
-        String duration = "durationMillis=" + durationMillis;
-        if (cancelled) log(System.Logger.Level.DEBUG, "cancelled-finished", state, duration);
+        if (cancelled) ModLog.ENGINE.debug("cancelled-finished {} durationMillis={}", state, durationMillis);
         else if (timeout) {
-            log(System.Logger.Level.WARNING, "timeout", state, duration + " errorClass=" + failure.getClass().getName());
-            if (retryDelay >= 0) log(System.Logger.Level.DEBUG, "retry", state,
-                    "retryNumber=" + retryNumber + " delayMillis=" + retryDelay);
+            ModLog.ENGINE.warn("timeout {} durationMillis={} errorClass={}",
+                    state, durationMillis, failure.getClass().getName());
+            if (retryDelay >= 0) ModLog.ENGINE.debug("retry {} retryNumber={} delayMillis={}",
+                    state, retryNumber, retryDelay);
         } else if (failure != null) {
-            log(System.Logger.Level.WARNING, "failed", state, duration + " errorClass=" + failure.getClass().getName());
-        } else log(System.Logger.Level.DEBUG, "completed", state, duration);
+            ModLog.ENGINE.warn("failed {} durationMillis={} errorClass={}",
+                    state, durationMillis, failure.getClass().getName());
+        } else ModLog.ENGINE.debug("completed {} durationMillis={}", state, durationMillis);
         logLimitChange(previousLimit, state);
         if (complete) {
             if (failure == null) job.future.complete(result);
@@ -329,9 +324,9 @@ public final class TranslationEngine implements AutoCloseable {
     }
 
     private static void logLimitChange(int previousLimit, Snapshot state) {
-        if (previousLimit != state.limit()) log(System.Logger.Level.INFO,
+        if (previousLimit != state.limit()) ModLog.ENGINE.info("{} {} previousLimit={}",
                 previousLimit < state.limit() ? "concurrency-increase" : "concurrency-decrease",
-                state, "previousLimit=" + previousLimit);
+                state, previousLimit);
     }
 
     private static boolean isTimeout(Throwable failure) {
@@ -364,7 +359,7 @@ public final class TranslationEngine implements AutoCloseable {
             state = snapshotLocked(job);
             requestDispatchLocked();
         }
-        log(System.Logger.Level.DEBUG, "retry-ready", state, "");
+        ModLog.ENGINE.debug("retry-ready {}", state);
     }
 
     private Snapshot snapshotLocked(Job<?> job) {
@@ -376,25 +371,6 @@ public final class TranslationEngine implements AutoCloseable {
         if (closed || dispatchQueued || ready.isEmpty()) return;
         dispatchQueued = true;
         dispatcher.execute(this::dispatch);
-    }
-
-    private static void log(System.Logger.Level level, String event, Snapshot state, String details) {
-        String body = event + " jobId=" + state.jobId()
-                + " attempt=" + state.attempt() + " inFlight=" + state.inFlight() + "/" + state.limit()
-                + " queued=" + state.queued() + " outstanding=" + state.outstanding()
-                + (details.isEmpty() ? "" : " " + details);
-        LogSink sink = logSink;
-        if (sink != null) {
-            sink.log(level, body);
-        } else {
-            FALLBACK_LOGGER.log(level, "[Engine] " + body);
-        }
-    }
-
-    /** 纯 JDK 调度日志回调接口，供宿主将事件转发至 SLF4J 等日志框架。 */
-    @FunctionalInterface
-    public interface LogSink {
-        void log(System.Logger.Level level, String message);
     }
 
     public enum ConcurrencyMode { FIXED, AUTOMATIC }
@@ -415,7 +391,13 @@ public final class TranslationEngine implements AutoCloseable {
     /** 已应用的运行时状态，非未保存的设置；读取不会重置自动探测进度。 */
     public record Status(ConcurrencyMode mode, int concurrency, int maximum, int inFlight, int queued) { }
 
-    private record Snapshot(long jobId, int attempt, int inFlight, int limit, int queued, int outstanding) { }
+    private record Snapshot(long jobId, int attempt, int inFlight, int limit, int queued, int outstanding) {
+        @Override
+        public String toString() {
+            return "jobId=" + jobId + " attempt=" + attempt + " inFlight=" + inFlight + "/" + limit
+                    + " queued=" + queued + " outstanding=" + outstanding;
+        }
+    }
 
     private final class Job<T> {
         final long id;

@@ -218,12 +218,7 @@ POSIX 环境将 `.\gradlew.bat` 换为 `./gradlew`。PowerShell 中应保留参�
 
 本地开发客户端可执行 `.\gradlew.bat runClient "-PmcTarget=26.2"`（或 `26.3`），使用仓库内独立的 `run/` 目录，不会读取启动器实例的配置。构建和开发运行均按目标版本选择 Fabric YACL，不打包前置模组。
 
-调度器行为回归可执行 `gradlew engineTest`，也随 `check`／`build` 执行。该回归不依赖第三方测试框架；若 Gradle 工具链暂不可用，可用 JDK 25 独立运行：
-
-```text
-javac --release 25 -encoding UTF-8 -d build/engine-test src/main26/java/com/npctranslator/engine/TranslationEngine.java src/test/java/com/npctranslator/engine/TranslationEngineTest.java
-java -cp build/engine-test com.npctranslator.engine.TranslationEngineTest
-```
+调度器行为回归可执行 `gradlew engineTest`，也随 `check`／`build` 执行，该回归不依赖第三方测试框架。
 
 
 ## 常见问题
