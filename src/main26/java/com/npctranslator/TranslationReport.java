@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.log.ModLog;
 import com.npctranslator.text.ComponentFormatting;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
@@ -70,7 +71,7 @@ public final class TranslationReport {
         try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE, true), StandardCharsets.UTF_8)) {
             w.write(sb.toString());
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] report: " + e.getMessage());
+            ModLog.COLLECTOR.warn("写入提示框问题报告失败：{}", e.getMessage());
             return null;
         }
         return orig.get(0).getString();

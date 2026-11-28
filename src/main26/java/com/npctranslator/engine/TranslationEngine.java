@@ -24,7 +24,8 @@ public final class TranslationEngine implements AutoCloseable {
     public static final TranslationEngine INSTANCE = new TranslationEngine();
 
     private static final int MAX_OUTSTANDING = 512;
-    private static final System.Logger LOGGER = System.getLogger("NPCTranslator-Engine");
+    private static final System.Logger FALLBACK_LOGGER = System.getLogger("NPCTranslator");
+    private static volatile LogSink logSink;
 
     // 队列、尝试次数与调度策略共用同一把锁；任务执行、日志写出和 future 回调不持锁。
     private final Object lock = new Object();
@@ -121,8 +122,13 @@ public final class TranslationEngine implements AutoCloseable {
             return CompletableFuture.failedFuture(new RejectedExecutionException(
                     rejection.equals("queue-full") ? "Translation task queue is full" : "Translation engine is closed"));
         }
-        log(System.Logger.Level.INFO, "enqueue", state, "");
+        log(System.Logger.Level.DEBUG, "enqueue", state, "");
         return job.future;
+    }
+
+    /** 注入外部日志回调，使宿主环境可将调度日志统一接入 SLF4J 等日志框架；传 null 则回退为 JDK 默认日志。 */
+    public static void setLogSink(LogSink sink) {
+        logSink = sink;
     }
 
     public void configure(Settings newSettings) {
@@ -205,7 +211,7 @@ public final class TranslationEngine implements AutoCloseable {
             requestDispatchLocked();
         }
         if (thread != null) thread.interrupt();
-        log(System.Logger.Level.INFO, "cancel", state, "interrupt=" + interrupt);
+        log(System.Logger.Level.DEBUG, "cancel", state, "interrupt=" + interrupt);
         return job.future.cancelDirect(interrupt);
     }
 
@@ -254,7 +260,7 @@ public final class TranslationEngine implements AutoCloseable {
         Throwable failure = null;
         try {
             if (shouldRun) {
-                log(System.Logger.Level.INFO, "start", state, "");
+                log(System.Logger.Level.DEBUG, "start", state, "");
                 result = attempt.job.task.call();
             }
         } catch (Throwable failed) {
@@ -307,14 +313,14 @@ public final class TranslationEngine implements AutoCloseable {
         long durationMillis = attempt.startedNanos == 0 ? 0
                 : TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - attempt.startedNanos);
         String duration = "durationMillis=" + durationMillis;
-        if (cancelled) log(System.Logger.Level.INFO, "cancelled-finished", state, duration);
+        if (cancelled) log(System.Logger.Level.DEBUG, "cancelled-finished", state, duration);
         else if (timeout) {
             log(System.Logger.Level.WARNING, "timeout", state, duration + " errorClass=" + failure.getClass().getName());
-            if (retryDelay >= 0) log(System.Logger.Level.INFO, "retry", state,
+            if (retryDelay >= 0) log(System.Logger.Level.DEBUG, "retry", state,
                     "retryNumber=" + retryNumber + " delayMillis=" + retryDelay);
         } else if (failure != null) {
             log(System.Logger.Level.WARNING, "failed", state, duration + " errorClass=" + failure.getClass().getName());
-        } else log(System.Logger.Level.INFO, "completed", state, duration);
+        } else log(System.Logger.Level.DEBUG, "completed", state, duration);
         logLimitChange(previousLimit, state);
         if (complete) {
             if (failure == null) job.future.complete(result);
@@ -373,10 +379,22 @@ public final class TranslationEngine implements AutoCloseable {
     }
 
     private static void log(System.Logger.Level level, String event, Snapshot state, String details) {
-        LOGGER.log(level, "[NPCTranslator-Engine] " + event + " jobId=" + state.jobId()
+        String body = event + " jobId=" + state.jobId()
                 + " attempt=" + state.attempt() + " inFlight=" + state.inFlight() + "/" + state.limit()
                 + " queued=" + state.queued() + " outstanding=" + state.outstanding()
-                + (details.isEmpty() ? "" : " " + details));
+                + (details.isEmpty() ? "" : " " + details);
+        LogSink sink = logSink;
+        if (sink != null) {
+            sink.log(level, body);
+        } else {
+            FALLBACK_LOGGER.log(level, "[Engine] " + body);
+        }
+    }
+
+    /** 纯 JDK 调度日志回调接口，供宿主将事件转发至 SLF4J 等日志框架。 */
+    @FunctionalInterface
+    public interface LogSink {
+        void log(System.Logger.Level level, String message);
     }
 
     public enum ConcurrencyMode { FIXED, AUTOMATIC }

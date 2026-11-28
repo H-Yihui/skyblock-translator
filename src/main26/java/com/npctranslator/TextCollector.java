@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.log.ModLog;
 import com.npctranslator.text.ComponentFormatting;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
@@ -231,7 +232,7 @@ public final class TextCollector {
             String row;
             while ((row = PENDING.poll()) != null) w.write(row + "\n");
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] text file: " + e.getMessage());
+            ModLog.COLLECTOR.warn("写入采集文本文件失败：{}", e.getMessage());
         }
     }
 
@@ -245,7 +246,7 @@ public final class TextCollector {
         RAW.clear();
         TOTAL.clear();
         ADDED.clear();
-        if (FILE.exists() && !FILE.delete()) System.err.println("[NPCTranslator] could not delete " + FILE);
+        if (FILE.exists() && !FILE.delete()) ModLog.COLLECTOR.warn("无法删除采集文本文件：{}", FILE);
     }
 
     /** 返回按总数降序排列的分类统计：类别 -> [文件总条数, 本次会话新增条数]。 */
@@ -330,21 +331,21 @@ public final class TextCollector {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] text file: " + e.getMessage());
+            ModLog.COLLECTOR.warn("读取采集文本文件失败：{}", e.getMessage());
             return;
         }
         if (changed) {
             try {
                 Files.copy(FILE.toPath(), new File(FILE.getPath() + ".bak").toPath(), StandardCopyOption.REPLACE_EXISTING);
             } catch (Exception e) {
-                System.err.println("[NPCTranslator] text file backup: " + e.getMessage());
+                ModLog.COLLECTOR.warn("备份采集文本文件失败：{}", e.getMessage());
                 return;
             }
             try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE), StandardCharsets.UTF_8)) {
                 w.write(HEADER);
                 for (String row : kept) w.write(row + "\n");
             } catch (Exception e) {
-                System.err.println("[NPCTranslator] text file: " + e.getMessage());
+                ModLog.COLLECTOR.warn("重写清理后的采集文本文件失败：{}", e.getMessage());
             }
         }
     }
@@ -365,14 +366,14 @@ public final class TextCollector {
                 rows.add(anonymize(type + "\t" + p[0] + "\t" + p[2] + "\t" + p[3] + "\t" + p[4]));
             }
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] old menu text file: " + e.getMessage());
+            ModLog.COLLECTOR.warn("读取旧版菜单采集文件失败：{}", e.getMessage());
             return;
         }
         try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE), StandardCharsets.UTF_8)) {
             w.write(HEADER);
             for (String row : rows) w.write(row + "\n");
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] text file: " + e.getMessage());
+            ModLog.COLLECTOR.warn("迁移写入采集文本文件失败：{}", e.getMessage());
         }
     }
 

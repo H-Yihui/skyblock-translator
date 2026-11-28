@@ -3,6 +3,7 @@ package com.npctranslator;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
+import com.npctranslator.log.ModLog;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.File;
@@ -32,7 +33,7 @@ public class TranslationDictionary {
                     dictionary = loaded;
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                ModLog.DICT.error("加载翻译词典失败", e);
             }
         }
     }
@@ -136,7 +137,7 @@ public class TranslationDictionary {
         try (FileWriter writer = new FileWriter(DICT_FILE)) {
             GSON.toJson(dictionary, writer);
         } catch (Exception e) {
-            e.printStackTrace();
+            ModLog.DICT.error("保存翻译词典失败", e);
         }
     }
 

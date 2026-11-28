@@ -3,6 +3,7 @@ package com.npctranslator;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.npctranslator.log.ModLog;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -207,7 +208,7 @@ public final class TableNames {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] table names: " + e.getMessage());
+            ModLog.DATA.warn("读取校对名称表失败：{}", e.getMessage());
         }
         // 从内置修正文件中补充单个宝石名称（例如宝石收集页面中的独立 "Topaz"）
         try (InputStream in = TableNames.class.getResourceAsStream(FIXES)) {
@@ -220,7 +221,7 @@ public final class TableNames {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] fixes names: " + e.getMessage());
+            ModLog.DATA.warn("读取术语修正名称失败：{}", e.getMessage());
         }
         // 原版物品与方块使用官方译名，优先级高于普通术语表
         try (InputStream in = TableNames.class.getResourceAsStream(VANILLA)) {
@@ -231,7 +232,7 @@ public final class TableNames {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] vanilla names: " + e.getMessage());
+            ModLog.DATA.warn("读取原版名称表失败：{}", e.getMessage());
         }
         // 采集时前方带有图标或对勾的条目（如 "\uE015 Fine Amber Gemstone"、"✔ Wheat Collection IX"）
         // 同时也为剥离图标后的裸名称建立映射
@@ -248,7 +249,7 @@ public final class TableNames {
         try (InputStream in = TableNames.class.getResourceAsStream(NOT_REFORGED_RES)) {
             if (in != null) for (JsonElement e : JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonArray()) nr.add(e.getAsString());
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] not_reforged: " + e.getMessage());
+            ModLog.DATA.warn("读取受保护名称列表失败：{}", e.getMessage());
         }
         notReforged = nr;
         names = n;

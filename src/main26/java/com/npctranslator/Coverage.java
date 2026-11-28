@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.log.ModLog;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.File;
@@ -90,7 +91,7 @@ public final class Coverage {
                 w.write(row[0].replace('\t', ' ') + "\t" + row[1].replace('\t', ' ') + "\n");
             }
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] coverage file: " + e.getMessage());
+            ModLog.COLLECTOR.warn("写入覆盖率缺失文件失败：{}", e.getMessage());
         }
     }
 }

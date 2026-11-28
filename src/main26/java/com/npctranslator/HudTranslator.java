@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.log.ModLog;
 import com.npctranslator.text.ComponentFormatting;
 import com.npctranslator.config.ModConfig;
 import net.minecraft.client.gui.Font;
@@ -201,7 +202,7 @@ public final class HudTranslator {
     public static void debugLog(String msg) {
         if (!debug) return;
         if (DEBUG_SEEN.size() > 4000) DEBUG_SEEN.clear();
-        if (DEBUG_SEEN.add(msg)) System.out.println("[NPCTranslator-debug] " + msg);
+        if (DEBUG_SEEN.add(msg)) ModLog.DEBUG.info("{}", msg);
     }
 
     /** 判断 worldText 当前是否已有译文（用于刷新已缓存的 TextDisplay）。 */
@@ -494,7 +495,7 @@ public final class HudTranslator {
                 FAILED.put(tpl, now);
                 PENDING.remove(tpl);
             }
-            System.err.println("[NPCTranslator] HUD batch failed: " + e.getMessage());
+            ModLog.HUD.warn("HUD 批量翻译失败：{}", e.getMessage());
             debugLog("AI batch failed (" + batch.size() + " lines): " + e);
         }
     }

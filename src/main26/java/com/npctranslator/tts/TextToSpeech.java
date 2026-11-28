@@ -1,5 +1,6 @@
 package com.npctranslator.tts;
 
+import com.npctranslator.log.ModLog;
 import com.npctranslator.NPCTranslatorClient;
 import com.npctranslator.config.ModConfig;
 
@@ -46,7 +47,7 @@ public final class TextToSpeech {
                     Thread.currentThread().interrupt();
                     break;
                 } catch (Exception e) {
-                    e.printStackTrace();
+                    ModLog.TTS.warn("TTS 播放队列执行异常", e);
                 }
             }
         }, "TTS-Queue-Runner");
@@ -147,7 +148,7 @@ public final class TextToSpeech {
                 playLinuxAudio(tempMp3);
             }
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] TTS playback error: " + e.getMessage());
+            ModLog.TTS.warn("TTS 语音播放失败：{}", e.getMessage());
         } finally {
             if (tempMp3 != null) try { tempMp3.delete(); } catch (Exception ignored) {}
         }
@@ -158,12 +159,12 @@ public final class TextToSpeech {
         mciSend("close all");
         int rOpen = mciSend("open \"" + filePath + "\" type mpegvideo alias npctts");
         if (rOpen != 0) {
-            System.err.println("[NPCTranslator] MCI open failed (code " + rOpen + ") for " + filePath);
+            ModLog.TTS.warn("MCI 打开音频失败（错误码 {}）：{}", rOpen, filePath);
         }
         mciSend("set npctts speed " + mciSpeed);
         int rPlay = mciSend("play npctts wait");
         if (rPlay != 0) {
-            System.err.println("[NPCTranslator] MCI play failed (code " + rPlay + ")");
+            ModLog.TTS.warn("MCI 播放音频失败（错误码 {}）", rPlay);
         }
         mciSend("close npctts");
     }
@@ -204,7 +205,7 @@ public final class TextToSpeech {
                 mciAFunc = getFunc.invoke(null, "winmm", "mciSendStringA");
             } catch (Throwable ignored) {}
         } catch (Throwable t) {
-            System.err.println("[NPCTranslator] JNA MCI bridge init failed: " + t);
+            ModLog.TTS.warn("初始化 JNA MCI 桥接失败", t);
         }
     }
 
@@ -216,7 +217,7 @@ public final class TextToSpeech {
             p.waitFor(90, TimeUnit.SECONDS);
             if (p.isAlive()) p.destroyForcibly();
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] afplay failed: " + e.getMessage());
+            ModLog.TTS.warn("macOS afplay 播放失败：{}", e.getMessage());
         }
     }
 

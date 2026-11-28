@@ -1,6 +1,7 @@
 package com.npctranslator;
 
 import com.google.gson.*;
+import com.npctranslator.log.ModLog;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -20,7 +21,7 @@ public final class FactionRabbitNames {
                 for(var e:root.getAsJsonObject("names").entrySet()) NAMES.put(e.getKey(),e.getValue().getAsString());
                 if(root.has("hoppity")) for(var e:root.getAsJsonObject("hoppity").entrySet()) HOPPITY.put(e.getKey(),e.getValue().getAsString());
             }
-        } catch(Exception e) { System.err.println("[NPCTranslator] faction rabbit names: "+e.getMessage()); }
+        } catch(Exception e) { ModLog.DATA.warn("读取阵营兔子名称表失败：{}", e.getMessage()); }
     }
     private FactionRabbitNames() {}
     public static String tooltipName(List<String> lines) {

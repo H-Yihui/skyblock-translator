@@ -1,6 +1,7 @@
 package com.npctranslator;
 
 import com.google.gson.*;
+import com.npctranslator.log.ModLog;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -33,7 +34,7 @@ public final class ScopedNames {
                         + ")(?=$| [0-9,.]+/[0-9,.]+[^A-Za-z]*$)");
             }
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] scoped names: " + e.getMessage());
+            ModLog.DATA.warn("读取场景限定名称规则失败：{}", e.getMessage());
         }
     }
 

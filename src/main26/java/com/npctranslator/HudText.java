@@ -1,6 +1,7 @@
 package com.npctranslator;
 
 import com.google.gson.*;
+import com.npctranslator.log.ModLog;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -53,7 +54,7 @@ public final class HudText {
                         + String.join("|", names.stream().map(Pattern::quote).toList()) + ")(?=$|[^A-Za-z'])");
             }
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] HUD rules: " + e.getMessage());
+            ModLog.DATA.warn("读取 HUD 翻译规则失败：{}", e.getMessage());
         }
     }
 

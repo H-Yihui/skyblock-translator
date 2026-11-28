@@ -1,5 +1,6 @@
 package com.npctranslator.config;
 
+import com.npctranslator.log.ModLog;
 import com.npctranslator.client.ClientAccess;
 import com.npctranslator.NPCTranslatorClient;
 import com.npctranslator.engine.TranslationEngine;
@@ -18,7 +19,7 @@ public class ModConfigScreen {
         try {
             return buildScreen(parent);
         } catch (Throwable t) {
-            t.printStackTrace();
+            ModLog.CONFIG.error("构建 YACL 设置界面失败", t);
             Minecraft client = Minecraft.getInstance();
             if (client != null && client.player != null) {
                 client.player.sendSystemMessage(Component.literal("§c[NPC Translator] YetAnotherConfigLib (YACL) 出错：" + t.getMessage()));

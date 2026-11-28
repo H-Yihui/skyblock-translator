@@ -85,7 +85,7 @@ python tools/export_skyblockzh.py <SkyBlockZH根目录> <已存在的输出目�
 
 ## 测试与质量保障
 
-`src/test/java/com/npctranslator/engine/TranslationEngineTest.java` 是不依赖测试框架的行为回归入口，覆盖 FIFO、并发热更新、自动升降、退避、证书错误不重试、取消及队列容量。Gradle 的 `engineTest`（不是默认测试发现机制）负责执行，且已接入 `check`。未配置 lint 或代码覆盖率门槛。游戏内 `/translate coverage` 统计的是翻译覆盖率，不是代码测试覆盖率。调度日志使用 `[NPCTranslator-Engine]` 前缀，禁止添加任务正文、密钥或完整 URL。
+`src/test/java/com/npctranslator/engine/TranslationEngineTest.java` 是不依赖测试框架的行为回归入口，覆盖 FIFO、并发热更新、自动升降、退避、证书错误不重试、取消及队列容量。Gradle 的 `engineTest`（不是默认测试发现机制）负责执行，且已接入 `check`。未配置 lint 或代码覆盖率门槛。游戏内 `/translate coverage` 统计的是翻译覆盖率，不是代码测试覆盖率。调度日志统一通过 `ModLog.ENGINE` 输出为 `(NPCTranslator) [Engine] ...`，高频调度事件默认使用 `DEBUG` 级别，禁止添加任务正文、密钥或完整 URL。
 
 修改代码或数据后，在工具链兼容的前提下构建两个目标，并分别使用对应 Minecraft 客户端验证改动场景。重点检查：纯本地模式不请求 AI，动态数字不会残留旧值，提示框换行和颜色正常，聊天点击/悬停行为保留，真实玩家名不变。物品或整页翻译变更需测试 `N`、`V`、`M` 及重新打开菜单，确认无渲染卡顿或 Mixin 错误。
 
@@ -116,3 +116,10 @@ python tools/export_skyblockzh.py <SkyBlockZH根目录> <已存在的输出目�
 
 - 除非同一文件内存在同名类歧义或命名冲突（例如同时使用两个不同包下的同名类），否则严禁在代码正文中直接书写冗余的全限定类名（FQN，如 `java.util.List`、`java.lang.reflect.Method`、`net.minecraft.client.KeyMapping.Category`），必须通过文件顶部的标准 `import` 导入后使用简名。
 - 同包下的类以及 `java.lang` 包下的类可直接使用简名，无需附加包名前缀。
+
+## 日志规范
+
+- 全仓模组运行时日志统一通过 `com.npctranslator.log.ModLog` 写入名为 `NPCTranslator` 的 SLF4J Logger，输出格式统一为 `(NPCTranslator) [模块名] 消息`，禁止在业务代码中直接使用 `System.out`、`System.err`、`e.printStackTrace()` 或裸 `java.util.logging`。
+- 预定义模块标签按大功能划分：`[Client]`、`[API]`、`[Engine]`、`[Data]`、`[Dict]`、`[HUD]`、`[Debug]`、`[Config]`、`[Collector]`、`[TTS]`。
+- `engine/TranslationEngine` 保持纯 JDK 零外部依赖，通过 `TranslationEngine.setLogSink(...)` 在客户端初始化时桥接到 `ModLog.ENGINE`；高频任务流转事件（`enqueue`、`start`、`completed`、`cancel`、`cancelled-finished`、`retry`、`retry-ready`）默认使用 `DEBUG` 级别（仅写入 `logs/debug.log`），异常与队列拒绝使用 `WARN` 级别，严禁在引擎日志中输出任务正文、密钥或完整 URL。
+- `/translate debug` 诊断日志通过 `ModLog.DEBUG.info(...)` 在开关开启时写入 `logs/latest.log`。

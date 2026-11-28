@@ -2,6 +2,7 @@ package com.npctranslator.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.npctranslator.log.ModLog;
 import com.npctranslator.engine.TranslationEngine;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -154,7 +155,7 @@ public class ModConfig {
                     INSTANCE.validate();
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                ModLog.CONFIG.error("加载配置文件失败，将使用默认配置", e);
                 INSTANCE = new ModConfig();
             }
         }
@@ -167,7 +168,7 @@ public class ModConfig {
         try (FileWriter writer = new FileWriter(FILE)) {
             GSON.toJson(INSTANCE, writer);
         } catch (Exception e) {
-            e.printStackTrace();
+            ModLog.CONFIG.error("保存配置文件失败", e);
         }
     }
 

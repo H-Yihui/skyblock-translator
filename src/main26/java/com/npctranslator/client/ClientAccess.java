@@ -1,5 +1,6 @@
 package com.npctranslator.client;
 
+import com.npctranslator.log.ModLog;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.Screen;
@@ -24,7 +25,7 @@ public final class ClientAccess {
                 Method getChat = hud.getClass().getMethod("getChat");
                 return (ChatComponent) getChat.invoke(hud);
             } catch (Exception ex) {
-                ex.printStackTrace();
+                ModLog.CLIENT.warn("无法反射获取聊天面板", ex);
                 return null;
             }
         }
@@ -48,13 +49,13 @@ public final class ClientAccess {
                     Method setScreenMethod = client.getClass().getMethod("setScreenAndShow", Screen.class);
                     setScreenMethod.invoke(client, screen);
                 } catch (Exception ex2) {
-                    ex2.printStackTrace();
+                    ModLog.CLIENT.warn("无法反射切换客户端界面", ex2);
                 }
             } catch (Exception ex) {
-                ex.printStackTrace();
+                ModLog.CLIENT.warn("调用 client.gui.setScreen 失败", ex);
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            ModLog.CLIENT.warn("调用 client.setScreen 失败", e);
         }
     }
 
@@ -70,7 +71,7 @@ public final class ClientAccess {
                 Method screenMethod = client.gui.getClass().getMethod("screen");
                 return (Screen) screenMethod.invoke(client.gui);
             } catch (Exception ex) {
-                ex.printStackTrace();
+                ModLog.CLIENT.warn("无法反射获取当前界面", ex);
                 return null;
             }
         }

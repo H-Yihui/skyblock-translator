@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.npctranslator.log.ModLog;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.File;
@@ -101,7 +102,7 @@ public final class PhraseBook {
             try (Reader r = new InputStreamReader(Files.newInputStream(FILE.toPath()), StandardCharsets.UTF_8)) {
                 readEntries(r, entries);
             } catch (Exception e) {
-                System.err.println("[NPCTranslator] Failed to read phrasebook: " + e.getMessage());
+                ModLog.DATA.warn("读取用户短语库失败：{}", e.getMessage());
             }
         }
         // 校对表（物品名等 + 物品描述）排在最前，其次是修正和社区语料
@@ -111,7 +112,7 @@ public final class PhraseBook {
         try (InputStream in = PhraseBook.class.getResourceAsStream("/assets/hypixel-npc-and-items-translate/defaults/table_lines.json")) {
             if (in != null) readEntries(new InputStreamReader(in, StandardCharsets.UTF_8), entries);
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] Failed to read table lines: " + e.getMessage());
+            ModLog.DATA.warn("读取内置校对描述行失败：{}", e.getMessage());
         }
         if (NPCTranslatorClient.corpusAllowed()) {
             for (Map.Entry<String, String> f : TermFixes.glossary().entrySet()) {
@@ -120,7 +121,7 @@ public final class PhraseBook {
             try (InputStream in = PhraseBook.class.getResourceAsStream("/assets/hypixel-npc-and-items-translate/defaults/npc_translator_phrasebook.json")) {
                 if (in != null) readEntries(new InputStreamReader(in, StandardCharsets.UTF_8), entries);
             } catch (Exception e) {
-                System.err.println("[NPCTranslator] Failed to read built-in phrasebook: " + e.getMessage());
+                ModLog.DATA.warn("读取内置社区短语库失败：{}", e.getMessage());
             }
         }
         if (entries.isEmpty()) {
@@ -132,7 +133,7 @@ public final class PhraseBook {
         PhraseMatcher m = new PhraseMatcher(entries).withValueTranslator(PhraseBook::translateValue);
         matcher = m;
         loadedModified = mod;
-        System.out.println("[NPCTranslator] Phrasebook loaded: " + m.size() + " entries in " + (System.currentTimeMillis() - t0) + " ms");
+        ModLog.DATA.info("短语库加载完成：共 {} 条，耗时 {} ms", m.size(), System.currentTimeMillis() - t0);
     }
 
     private static void readEntries(Reader r, List<String[]> into) {

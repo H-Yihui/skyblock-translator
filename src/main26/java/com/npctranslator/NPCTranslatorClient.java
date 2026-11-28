@@ -9,6 +9,7 @@ import com.npctranslator.text.ComponentFormatting;
 import com.npctranslator.tts.TextToSpeech;
 import com.npctranslator.config.ModConfig;
 import com.npctranslator.engine.TranslationEngine;
+import com.npctranslator.log.ModLog;
 import com.npctranslator.mixin.ChatHudAccessor;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -187,6 +188,15 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     /** 加载配置与本地数据，并启动 HUD 翻译和语音等后台服务。 */
     private static void initializeServices() {
+        // 将纯 JDK 调度引擎日志桥接到模组统一 SLF4J 日志门面
+        TranslationEngine.setLogSink((level, message) -> {
+            switch (level) {
+                case ERROR -> ModLog.ENGINE.error("{}", message);
+                case WARNING -> ModLog.ENGINE.warn("{}", message);
+                case INFO -> ModLog.ENGINE.info("{}", message);
+                default -> ModLog.ENGINE.debug("{}", message);
+            }
+        });
         TranslationDictionary.load();
         ModConfig.load();
         reloadConfig();
@@ -253,7 +263,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 }
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            ModLog.CLIENT.warn("初始化自定义按键分类失败，回退至默认分类", e);
         }
 
         final KeyMapping.Category finalCategory = customCategory;
@@ -328,7 +338,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     if (fixed != null)
                         return fixed;
                 } catch (Exception e) {
-                    e.printStackTrace();
+                    ModLog.CLIENT.warn("固定聊天翻译处理失败", e);
                 }
             }
 
@@ -345,7 +355,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                     if (stored != null)
                         return stored;
                 } catch (Exception e) {
-                    e.printStackTrace();
+                    ModLog.CLIENT.warn("应用已保存聊天译文失败", e);
                 }
             }
             MESSAGE_ID_TO_BASE64.put(msgId, encodedText);
@@ -428,7 +438,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             try {
                 tickPageTranslation(client);
             } catch (Throwable t) {
-                System.err.println("[NPCTranslator] page translation: " + t);
+                ModLog.API.warn("整页翻译调度异常", t);
             }
 
             while (menuKey.consumeClick()) {
@@ -758,7 +768,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 TranslationDictionary.save();
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            ModLog.CLIENT.warn("准备重译聊天消息失败", e);
         }
         handleTranslation(msgId);
     }
@@ -916,7 +926,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                         .append(retranslateButton(msgId));
                 client.execute(() -> replaceMessageInChat(client, searchMarker, translatedMessage));
             } catch (Exception e) {
-                e.printStackTrace();
+                ModLog.API.warn("聊天消息翻译失败", e);
                 notifyTranslationError(e);
             }
         });
@@ -1886,7 +1896,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
             if (tr == null)
                 tr = translateChatCached(formatted.trim(), langCode, langName, provider);
         } catch (Exception e) {
-            e.printStackTrace();
+            ModLog.API.warn("分段文本翻译失败", e);
         }
         if (tr == null || tr.isEmpty())
             return formatted;
@@ -2294,7 +2304,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                 return extractChatContent(rawBody);
             }
             String body = rawBody.length() > 300 ? rawBody.substring(0, 300) : rawBody;
-            System.err.println("[NPCTranslator] Custom API error " + response.statusCode() + ": " + body);
+            ModLog.API.warn("Custom API 请求失败，状态码 {}：{}", response.statusCode(), body);
             String apiMsg = apiErrorMessage(rawBody);
             throw new Exception("Custom API failed. Status: " + response.statusCode()
                     + (apiMsg != null ? " (" + apiMsg + ")" : ""));
@@ -2343,7 +2353,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
         }
         if (root == null || !root.has("choices") || !root.get("choices").isJsonArray()
                 || root.getAsJsonArray("choices").size() == 0) {
-            System.err.println("[NPCTranslator] Custom API unexpected response: " + shorten(rawBody, 300));
+            ModLog.API.warn("Custom API 响应缺少有效 choices：{}", shorten(rawBody, 300));
             String apiMsg = apiErrorMessage(rawBody);
             throw new Exception("Custom API returned no choices" + (apiMsg != null ? " (" + apiMsg + ")" : ""));
         }
@@ -2945,7 +2955,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                             raw[retryIdx.get(e.getKey())] = e.getValue();
                         }
                     } catch (Exception retryError) {
-                        retryError.printStackTrace();
+                        ModLog.API.warn("物品提示框缺失行补译失败", retryError);
                     }
                 }
 
@@ -2960,7 +2970,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                         rememberItem(allLinesOriginal.get(0), provider);
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                ModLog.API.warn("物品提示框翻译失败", e);
                 String providerName = provider.toString();
                 boolean isRateLimit = e.getMessage() != null && e.getMessage().contains("429");
                 String errorMsgKey = e.getMessage() != null && e.getMessage().contains("401")
@@ -3090,7 +3100,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                         map.putIfAbsent(line, List.of(ComponentFormatting.parseColorCodes(line)));
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                ModLog.API.warn("物品扩展提示行翻译失败", e);
             } finally {
                 MENU_CONTEXT.remove();
                 EXTRA_PENDING.remove(cacheKey);

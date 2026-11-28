@@ -1,6 +1,7 @@
 package com.npctranslator;
 
 import com.google.gson.*;
+import com.npctranslator.log.ModLog;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -30,7 +31,7 @@ public final class ShardTooltipTranslator {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] Failed to load shard table: " + e.getMessage());
+            ModLog.DATA.warn("读取碎片翻译表失败：{}", e.getMessage());
         }
         MATCHER = new ShardPhraseMatcher(entries, true);
     }

@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.log.ModLog;
 import com.npctranslator.text.ComponentFormatting;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -115,7 +116,7 @@ public final class EnchantHints {
         try (InputStream in = EnchantHints.class.getResourceAsStream("/assets/hypixel-npc-and-items-translate/defaults/npc_translator_enchants.json")) {
             if (in != null) read(new InputStreamReader(in, StandardCharsets.UTF_8), entries);
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] enchant hints: " + e.getMessage());
+            ModLog.DATA.warn("读取内置附魔提示失败：{}", e.getMessage());
         }
         try {
             Path user = FabricLoader.getInstance().getConfigDir().resolve("npc_translator_enchants.json");
@@ -125,7 +126,7 @@ public final class EnchantHints {
                 }
             }
         } catch (Throwable e) {
-            System.err.println("[NPCTranslator] npc_translator_enchants.json: " + e.getMessage());
+            ModLog.DATA.warn("读取用户附魔提示配置失败：{}", e.getMessage());
         }
         Map<String, Entry> names = new LinkedHashMap<>();
         Map<String, Entry> english = new LinkedHashMap<>();

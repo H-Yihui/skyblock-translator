@@ -3,6 +3,7 @@ package com.npctranslator;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
+import com.npctranslator.log.ModLog;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.File;
@@ -43,7 +44,7 @@ public final class Glossary {
         try (Writer w = new OutputStreamWriter(Files.newOutputStream(FILE.toPath()), StandardCharsets.UTF_8)) {
             GSON.toJson(sample, w);
         } catch (Exception e) {
-            e.printStackTrace();
+            ModLog.DATA.warn("创建默认术语表文件失败", e);
         }
     }
 
@@ -87,7 +88,7 @@ public final class Glossary {
                     }
                 }
             } catch (Exception e) {
-                System.err.println("[NPCTranslator] Failed to read glossary: " + e.getMessage());
+                ModLog.DATA.warn("读取用户术语表失败：{}", e.getMessage());
             }
         }
         terms = Collections.unmodifiableMap(loaded);
@@ -111,7 +112,7 @@ public final class Glossary {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] Failed to read built-in glossary: " + e.getMessage());
+            ModLog.DATA.warn("读取内置术语表失败：{}", e.getMessage());
         }
         if (NPCTranslatorClient.corpusAllowed()) m.putAll(TermFixes.glossary()); // 修正（如宝石名）覆盖社区语料
         m.putAll(TableNames.all()); // 校对表优先

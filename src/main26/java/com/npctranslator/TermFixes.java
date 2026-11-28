@@ -3,6 +3,7 @@ package com.npctranslator;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.npctranslator.log.ModLog;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -84,7 +85,7 @@ public final class TermFixes {
                 read(root, "output", o);
             }
         } catch (Exception e) {
-            System.err.println("[NPCTranslator] fixes: " + e.getMessage());
+            ModLog.DATA.warn("读取术语修正配置失败：{}", e.getMessage());
         }
         glossary = Collections.unmodifiableMap(g);
         output = Collections.unmodifiableMap(o);
