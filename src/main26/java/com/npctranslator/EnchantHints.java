@@ -1,12 +1,12 @@
 package com.npctranslator;
 
+import com.npctranslator.config.ModPaths;
 import com.npctranslator.log.ModLog;
 import com.npctranslator.text.ComponentFormatting;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 
 import java.io.InputStream;
@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 /**
  * 附魔副标题提示：对于提示框中找到的每个附魔（英文或中文名称后接等级），
  * 在提示框下方显示一行灰色说明「中文名 English — 简短功能」。
- * 数据来源：内置 assets/.../enchant_hints.json，可被 config/npc_translator_enchants.json 覆盖。
+ * 数据来源：内置 assets/.../enchant_hints.json，可被 config/npcTranslator/enchants.json 覆盖。
  */
 public final class EnchantHints {
     private static volatile Map<String, Entry> byName = Map.of();
@@ -119,7 +119,7 @@ public final class EnchantHints {
             ModLog.DATA.warn("读取内置附魔提示失败：{}", e.getMessage());
         }
         try {
-            Path user = FabricLoader.getInstance().getConfigDir().resolve("npc_translator_enchants.json");
+            Path user = ModPaths.ENCHANTS;
             if (Files.exists(user)) {
                 try (Reader r = Files.newBufferedReader(user, StandardCharsets.UTF_8)) {
                     read(r, entries);

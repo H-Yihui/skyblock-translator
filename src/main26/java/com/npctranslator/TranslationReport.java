@@ -1,5 +1,6 @@
 package com.npctranslator;
 
+import com.npctranslator.config.ModPaths;
 import com.npctranslator.log.ModLog;
 import com.npctranslator.text.ComponentFormatting;
 import net.fabricmc.loader.api.FabricLoader;
@@ -17,11 +18,11 @@ import java.util.List;
 
 /**
  * “此翻译有误”报告工具：将最近一次悬停物品的原始提示框与实际显示提示框写入
- * config/npc_translator_reports.txt，以便结合完整上下文排查断行与颜色异常。
+ * config/npcTranslator/reports.txt，以便结合完整上下文排查断行与颜色异常。
  */
 public final class TranslationReport {
 
-    public static final File FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_reports.txt");
+    public static final File FILE = ModPaths.REPORTS.toFile();
 
     private static volatile List<Component> hoverOriginal;
     private static volatile long hoverAt;
@@ -68,6 +69,7 @@ public final class TranslationReport {
         sb.append("[显示]\n");
         for (Component c : shown) sb.append("  ").append(line(c)).append('\n');
         sb.append('\n');
+        ModPaths.ensureDir();
         try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE, true), StandardCharsets.UTF_8)) {
             w.write(sb.toString());
         } catch (Exception e) {

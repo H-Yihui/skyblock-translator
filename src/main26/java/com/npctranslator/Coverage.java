@@ -1,7 +1,7 @@
 package com.npctranslator;
 
+import com.npctranslator.config.ModPaths;
 import com.npctranslator.log.ModLog;
-import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -17,11 +17,11 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * 统计玩家所见文本在翻译数据中的覆盖率。每条需要翻译的去重行（数字已折叠）
- * 都会被记录为已覆盖或未覆盖；未覆盖的行会追加到 config/npc_translator_missing.tsv
+ * 都会被记录为已覆盖或未覆盖；未覆盖的行会追加到 config/npcTranslator/missing.tsv
  * （位置、英文），以便后续补充到术语表。
  */
 public final class Coverage {
-    public static final File FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_missing.tsv");
+    public static final File FILE = ModPaths.MISSING_COVERAGE.toFile();
 
     private static final Set<String> COVERED = ConcurrentHashMap.newKeySet();
     private static final Map<String, String> MISSING = new ConcurrentHashMap<>();
@@ -83,6 +83,7 @@ public final class Coverage {
 
     private static synchronized void flush() {
         if (PENDING.isEmpty()) return;
+        ModPaths.ensureDir();
         boolean header = !FILE.exists();
         try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE, true), StandardCharsets.UTF_8)) {
             if (header) w.write("位置\t英文（数字为 {0}）\n");

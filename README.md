@@ -156,25 +156,25 @@ Hypixel SkyBlock 中文翻译模组，适用于 Fabric（Minecraft 26.2 / 26.3�
 | `/translate menus` | 列出各菜单已保存的译文条目数 |
 | `/translate forgetmenu <菜单名>` | 清除菜单名包含该关键词的全部译文 |
 | `/translate DeleteDict` | 清空翻译词典 |
-| `/translate collect` | 按类别查看已收集的游戏原文条数（记录在 `config/npc_translator_text.tsv`） |
+| `/translate collect` | 按类别查看已收集的游戏原文条数（记录在 `config/npcTranslator/text.tsv`） |
 | `/translate collect reset` | 清空已收集的原文，重新收集 |
-| `/translate report [备注]` | 记录最近悬停物品的原文与实际显示内容到 `config/npc_translator_reports.txt`，用于反馈翻译问题（快捷键 `F8`） |
-| `/translate coverage` | 显示本次游戏中所见文本的翻译覆盖率，未覆盖的原文记录到 `config/npc_translator_missing.tsv`；加 `reset` 重新统计 |
+| `/translate report [备注]` | 记录最近悬停物品的原文与实际显示内容到 `config/npcTranslator/reports.txt`，用于反馈翻译问题（快捷键 `F8`） |
+| `/translate coverage` | 显示本次游戏中所见文本的翻译覆盖率，未覆盖的原文记录到 `config/npcTranslator/missing.tsv`；加 `reset` 重新统计 |
 | `/translate debug` | 开启或关闭调试日志，记录其他模组提示行的处理过程（输出至 `logs/latest.log`） |
 
 按键可在游戏的「按键绑定」中修改。
 
 ## 自定义数据
 
-在游戏目录的 `config` 文件夹中放置以下同名文件，其中的条目会覆盖内置数据：
+在游戏目录的 `config/npcTranslator` 文件夹中放置以下文件，其中的条目会覆盖内置数据（旧版散落在 `config/` 根目录的 `npc_translator*.json` 等文件会在首次启动时自动迁移至此目录）：
 
 | 文件 | 内容 |
 |---|---|
-| `npc_translator.json` | 模组设置（包含 API Key，请勿外传） |
-| `npc_translator_dict.json` | 翻译词典，保存 AI 翻译结果 |
-| `npc_translator_glossary.json` | 自定义术语，格式为 `"English": "中文"`，保存后即时生效 |
-| `npc_translator_phrasebook.json` | 自定义固定译文，格式为 `{"entries": [{"en": "...", "zh": "..."}]}` |
-| `npc_translator_enchants.json` | 自定义附魔译名与说明 |
+| `config.json` | 模组设置（包含 API Key，请勿外传） |
+| `dict.json` | 翻译词典，保存 AI 翻译结果 |
+| `glossary.json` | 自定义术语，格式为 `"English": "中文"`，保存后即时生效 |
+| `phrasebook.json` | 自定义固定译文，格式为 `{"entries": [{"en": "...", "zh": "..."}]}` |
+| `enchants.json` | 自定义附魔译名与说明 |
 
 术语表更新后，重新生成内置数据：
 

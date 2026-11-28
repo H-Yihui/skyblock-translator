@@ -3,13 +3,15 @@ package com.npctranslator;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
+import com.npctranslator.config.ModPaths;
 import com.npctranslator.log.ModLog;
-import net.fabricmc.loader.api.FabricLoader;
 
-import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -18,15 +20,15 @@ import java.util.Locale;
 import java.util.Map;
 
 public class TranslationDictionary {
-    private static final File DICT_FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_dict.json");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     // 原文 -> 译文
     private static ConcurrentHashMap<String, String> dictionary = new ConcurrentHashMap<>();
 
+    // 加载翻译词典
     public static void load() {
-        if (DICT_FILE.exists()) {
-            try (FileReader reader = new FileReader(DICT_FILE)) {
+        if (Files.exists(ModPaths.DICTIONARY)) {
+            try (Reader reader = Files.newBufferedReader(ModPaths.DICTIONARY, StandardCharsets.UTF_8)) {
                 Type type = new TypeToken<ConcurrentHashMap<String, String>>() {}.getType();
                 ConcurrentHashMap<String, String> loaded = GSON.fromJson(reader, type);
                 if (loaded != null) {
@@ -55,8 +57,10 @@ public class TranslationDictionary {
 
     public static void clear() {
         dictionary.clear();
-        if (DICT_FILE.exists()) {
-            DICT_FILE.delete();
+        try {
+            Files.deleteIfExists(ModPaths.DICTIONARY);
+        } catch (IOException e) {
+            ModLog.DICT.warn("删除翻译词典文件失败", e);
         }
     }
 
@@ -134,7 +138,8 @@ public class TranslationDictionary {
     }
 
     public static synchronized void save() {
-        try (FileWriter writer = new FileWriter(DICT_FILE)) {
+        ModPaths.ensureDir();
+        try (Writer writer = Files.newBufferedWriter(ModPaths.DICTIONARY, StandardCharsets.UTF_8)) {
             GSON.toJson(dictionary, writer);
         } catch (Exception e) {
             ModLog.DICT.error("保存翻译词典失败", e);

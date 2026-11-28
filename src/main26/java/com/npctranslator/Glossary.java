@@ -3,8 +3,8 @@ package com.npctranslator;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
+import com.npctranslator.config.ModPaths;
 import com.npctranslator.log.ModLog;
-import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.File;
 import java.io.InputStreamReader;
@@ -20,12 +20,12 @@ import java.util.Map;
 import java.io.InputStream;
 
 /**
- * config/npc_translator_glossary.json  —  { "English term": "固定译名", ... }
+ * config/npcTranslator/glossary.json  —  { "English term": "固定译名", ... }
  * 以下划线 "_" 开头的键为注释。文件修改后会自动重新读取，
  * 因此无需重启游戏即可生效。
  */
 public final class Glossary {
-    private static final File FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_glossary.json");
+    private static final File FILE = ModPaths.GLOSSARY.toFile();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     private static volatile Map<String, String> terms = Collections.emptyMap();
@@ -41,6 +41,7 @@ public final class Glossary {
         Map<String, String> sample = new LinkedHashMap<>();
         sample.put("_说明", "模组已内置一万多条术语。这里写你自己想改或想加的：左边英文原文，右边固定译名，想保留英文就左右写一样。这里的条目优先于内置的。保存后游戏内自动生效。以下划线开头的键是注释。");
         sample.put("_示例", "\"Hyperion\": \"Hyperion\"");
+        ModPaths.ensureDir();
         try (Writer w = new OutputStreamWriter(Files.newOutputStream(FILE.toPath()), StandardCharsets.UTF_8)) {
             GSON.toJson(sample, w);
         } catch (Exception e) {

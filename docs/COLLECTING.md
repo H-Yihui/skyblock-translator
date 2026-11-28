@@ -7,7 +7,7 @@ SkyBlock 中的菜单按钮、系统消息、侧边栏、Tab 列表等文本不�
 1. 安装 [Fabric Loader](https://fabricmc.net/) 及前置模组：Fabric API、YetAnotherConfigLib、ModMenu。
 2. 在 [Releases](https://github.com/starlightgl/skyblock-zh-translator/releases) 页面下载 `1.5.1-zh.3-beta.7` 或更新版本中与游戏版本对应的 jar（`+mc26.2.jar` 或 `+mc26.3.jar`），放入 `mods` 目录。
 3. 正常游戏。收集默认开启，不需要配置 AI 接口，也不需要任何操作。
-4. 游戏一段时间后，将游戏目录下的 `config/npc_translator_text.tsv` 发给维护者。建议把文件改名为自己的昵称（如 `小明.tsv`），便于区分。
+4. 游戏一段时间后，将游戏目录下的 `config/npcTranslator/text.tsv` 发给维护者。建议把文件改名为自己的昵称（如 `小明.tsv`），便于区分。
 
 输入 `/translate collect` 可查看各类别已收集的条数。
 
@@ -30,7 +30,7 @@ SkyBlock 中的菜单按钮、系统消息、侧边栏、Tab 列表等文本不�
 
 ## 反馈翻译问题
 
-发现某个物品翻译错误、缺失或断行异常时，把鼠标停在该物品上按 `F8`（也可关闭界面后输入 `/translate report 备注`）。该物品的原文与实际显示内容会写入 `config/npc_translator_reports.txt`，与收集文件一起发给维护者即可。
+发现某个物品翻译错误、缺失或断行异常时，把鼠标停在该物品上按 `F8`（也可关闭界面后输入 `/translate report 备注`）。该物品的原文与实际显示内容会写入 `config/npcTranslator/reports.txt`，与收集文件一起发给维护者即可。
 
 ## 隐私说明
 

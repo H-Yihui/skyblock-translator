@@ -1,13 +1,13 @@
 package com.npctranslator;
 
 import com.google.gson.*;
+import com.npctranslator.config.ModPaths;
 import com.npctranslator.log.ModLog;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.nio.file.*;
 import java.util.concurrent.ConcurrentHashMap;
-import net.fabricmc.loader.api.FabricLoader;
 
 /** 基于校对表的碎片（Shard）段落翻译，仅作用于已知的精确碎片标题。 */
 public final class ShardTooltipTranslator {
@@ -65,7 +65,8 @@ public final class ShardTooltipTranslator {
                 try {
                     JsonObject record = new JsonObject();
                     record.addProperty("shard",title);record.addProperty("original",original);
-                    Path file = FabricLoader.getInstance().getConfigDir().resolve("npc_translator_shards_missing.jsonl");
+                    ModPaths.ensureDir();
+                    Path file = ModPaths.SHARDS_MISSING;
                     synchronized (REPORTED) {
                         Files.writeString(file, record + "\n", StandardCharsets.UTF_8,
                                 StandardOpenOption.CREATE,StandardOpenOption.APPEND);

@@ -8,6 +8,7 @@ import com.npctranslator.client.ClientAccess;
 import com.npctranslator.text.ComponentFormatting;
 import com.npctranslator.tts.TextToSpeech;
 import com.npctranslator.config.ModConfig;
+import com.npctranslator.config.ModPaths;
 import com.npctranslator.engine.TranslationEngine;
 import com.npctranslator.log.ModLog;
 import com.npctranslator.mixin.ChatHudAccessor;
@@ -188,11 +189,14 @@ public class NPCTranslatorClient implements ClientModInitializer {
 
     /** 加载配置与本地数据，并启动 HUD 翻译和语音等后台服务。 */
     private static void initializeServices() {
+        ModPaths.migrateLegacyFiles();
         TranslationDictionary.load();
         ModConfig.load();
         reloadConfig();
+        // 术语表check
         Glossary.ensureFile();
         dataSource = source();
+        // 固定句式翻译表
         PhraseBook.loadAsync();
         HudTranslator.init();
         TextToSpeech.start();
@@ -627,7 +631,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                                             .withStyle(ChatFormatting.GRAY));
                                                 }
                                                 mc.player.sendSystemMessage(Component
-                                                        .literal("文件：config/" + TextCollector.FILE.getName()
+                                                        .literal("文件：" + ModPaths.displayPath(ModPaths.COLLECTED_TEXT)
                                                                 + "，玩一段时间后发给维护者整理进术语表；/translate collect reset 清空重新收集")
                                                         .withStyle(ChatFormatting.DARK_GRAY));
                                                 return 1;
@@ -657,7 +661,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                                                 }
                                                 mc.player
                                                         .sendSystemMessage(Component
-                                                                .literal("未覆盖的原文已记录到 config/" + Coverage.FILE.getName()
+                                                                .literal("未覆盖的原文已记录到 " + ModPaths.displayPath(ModPaths.MISSING_COVERAGE)
                                                                         + "，可补进术语表")
                                                                 .withStyle(ChatFormatting.DARK_GRAY));
                                                 return 1;
@@ -1596,7 +1600,7 @@ public class NPCTranslatorClient implements ClientModInitializer {
                             .withStyle(ChatFormatting.RED));
         } else {
             client.player.sendSystemMessage(
-                    Component.literal("[翻译反馈] 已记录「" + name + "」的原文与显示内容 → config/" + TranslationReport.FILE.getName())
+                    Component.literal("[翻译反馈] 已记录「" + name + "」的原文与显示内容 → " + ModPaths.displayPath(ModPaths.REPORTS))
                             .withStyle(ChatFormatting.GREEN));
         }
     }

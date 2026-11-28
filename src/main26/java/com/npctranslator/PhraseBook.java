@@ -4,8 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.npctranslator.config.ModPaths;
 import com.npctranslator.log.ModLog;
-import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.File;
 import java.io.InputStreamReader;
@@ -20,12 +20,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * config/npc_translator_phrasebook.json — 固定句式翻译表
+ * config/npcTranslator/phrasebook.json — 固定句式翻译表
  * （格式：{"entries":[{"en":"You don't have enough %s!","zh":"你的%s不足!"}, ...]}）。
  * 启动时在后台异步加载；未就绪前所有查询均直接未命中。文件发生变更时会自动重新读取。
  */
 public final class PhraseBook {
-    private static final File FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_phrasebook.json");
+    private static final File FILE = ModPaths.PHRASEBOOK.toFile();
     private static volatile PhraseMatcher matcher = null;
     private static volatile long loadedModified = -1L;
     private static volatile boolean loading = false;

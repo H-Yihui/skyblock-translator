@@ -3,7 +3,7 @@
 Usage: python tools/merge_collected.py <文件或文件夹> [...] [-o 输出.xlsx]
        (默认输出 data/收集汇总.xlsx)
 
-Input: config/npc_translator_text.tsv from any number of players (the older
+Input: config/npcTranslator/text.tsv from any number of players (the older
 npc_translator_menu_text.tsv is accepted too). Each file counts as one player.
 
 Output sheets:

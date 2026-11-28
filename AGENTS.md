@@ -11,9 +11,9 @@
 - **初始化与拦截**：`NPCTranslatorClient.onInitializeClient()` 加载配置、词典并注册 Fabric 事件、命令、按键和后台服务。Mixin 拦截物品提示框、聊天、HUD、世界标签及其他模组文本。
 - **翻译链路**：显示文本 → 当前场景的本地规则、表格和短语匹配 → 缓存词典 → 可选的异步 AI 补译 → 保留格式后显示。`ItemLines` 负责提示行规划、断行合并、批量补译与输出组装；`HudTranslator` 将未命中文本入队，不阻塞渲染。
 - **统一调度**：`engine/TranslationEngine` 是基于有界 FIFO 任务队列的统一调度器，通过固定／自动并发和固定／线性退避策略消费 `Callable`。所有联网翻译从 `getTranslatedTextAsync()` 入队，只有消费者调用私有 `getTranslatedTextRaw()`；更新检查和 TTS 下载不属于翻译任务。`ItemLines` 直接提交批次 future，不得恢复局部并发波次或在消费者内阻塞等待子任务。
-- **模板与持久化**：`TranslationUtil` 将动态数字归一化为 `{0}`、`{1}` 等占位符。`TranslationDictionary` 将结果保存至游戏目录的 `config/npc_translator_dict.json`，按服务商、菜单划分命名空间，并保留共享回退。用户术语表、短语库优先于内置数据。
+- **模板与持久化**：`TranslationUtil` 将动态数字归一化为 `{0}`、`{1}` 等占位符。`TranslationDictionary` 将结果保存至游戏目录的 `config/npcTranslator/dict.json`，按服务商、菜单划分命名空间，并保留共享回退。用户术语表、短语库优先于内置数据。
 - **来源控制**：`ModConfig.TranslationSource` 区分仅校对表、校对表加社区语料、包含 AI 三种模式。纯本地模式不能意外发起 AI 请求或复用被禁用的 AI 译文。
-- **采集链路**：`TextCollector` → 本地 `config/npc_translator_text.tsv` → 汇总工作簿 → 人工校对 → 重新生成随包 JSON。`Coverage` 和 `TranslationReport` 分别提供缺失文本统计与提示框问题报告。
+- **采集链路**：`TextCollector` → 本地 `config/npcTranslator/text.tsv` → 汇总工作簿 → 人工校对 → 重新生成随包 JSON。`Coverage` 和 `TranslationReport` 分别提供缺失文本统计与提示框问题报告。
 - **跨版本兼容**：两个 Minecraft 版本共用实现，通过反射回退和可选 Mixin 钩子兼容，不维护两套版本源码。
 
 ## 关键目录
@@ -60,13 +60,13 @@ python tools/export_skyblockzh.py <SkyBlockZH根目录> <已存在的输出目�
 ## 代码约定与常见模式
 
 - **格式与命名**：沿用相邻 Java 代码风格，当前未配置格式化工具。类名使用 `PascalCase`，方法和字段使用 `camelCase`，常量使用 `UPPER_SNAKE_CASE`；Mixin 辅助方法常用 `npctranslator$` 前缀。可沿用中文注释和翻译元数据。
-- **状态与依赖**：主要使用静态工具类和全局状态，包括 `ModConfig.INSTANCE`、并发缓存及持久化词典；未配置依赖注入容器。复用现有服务，遵守配置加载、重载边界。
+- **状态与依赖**：主要使用静态工具类和全局状态，包括 `ModConfig.INSTANCE`、并发缓存及持久化词典；未配置依赖注入容器。复用现有服务，遵守配置加载、重载边界。所有本地配置与数据文件路径统一收口在 `com.npctranslator.config.ModPaths`（统一收敛至 `config/npcTranslator/`），业务模块不得直接调用 `FabricLoader.getInstance().getConfigDir()`。
 - **异步与错误处理**：联网翻译统一由 engine 的虚拟线程消费者执行；提交前捕获 `ThreadLocal` 菜单／聊天上下文，在消费者中安装并于 `finally` 清理。退避不得占槽位，取消执行中任务不能提前释放槽位。通过 `Minecraft.execute` 更新界面，异步处理前复制正在使用的提示行列表。保留原文的回退行为不等于吞掉调度错误。
 - **格式不变量**：保留 `§` 格式码、私用区字符、图标、数字占位符、换行布局及点击/悬停事件。使用 `TranslationUtil.placeholdersMatch` 校验占位符集合；提示词、缓存键和文本还原必须使用一致的归一化逻辑。
 - **规则作用域**：优先使用 `ScopedNames`、`RuntimeText`、`HudText` 等场景限定规则，不做全局单词替换。不得翻译真实玩家名，也不要修改其他模组底层的 Tab 数据。
 - **兼容与匹配**：保留两个目标版本的反射回退和可选 `require = 0` Mixin。修改共用匹配语义时，同步检查 `PhraseMatcher` 与 `ShardPhraseMatcher`。
 - **数据维护**：修改 `data/SkyBlock术语表.xlsx` 或持久化修正文件 `data/术语表修正.json` 后重新生成。不要手改生成文件 `table_names.json`、`table_lines.json`、`vanilla_names.json`。导入还会重写附魔数据并更新受保护名称，直接修改可能丢失；其他场景数据按各自格式维护，并非全部由同一个脚本生成。
-- **换行与敏感信息**：按 `.gitattributes` 保留 `/gradlew` 的 LF 和 `*.bat` 的 CRLF。不要提交本地 `build/`、`run/`、`jdk/` 或密钥；游戏配置 `config/npc_translator.json` 包含 API Key。
+- **换行与敏感信息**：按 `.gitattributes` 保留 `/gradlew` 的 LF 和 `*.bat` 的 CRLF。不要提交本地 `build/`、`run/`、`jdk/` 或密钥；游戏配置 `config/npcTranslator/config.json` 包含 API Key。
 
 ## 重要文件
 
@@ -92,8 +92,8 @@ python tools/export_skyblockzh.py <SkyBlockZH根目录> <已存在的输出目�
 具体诊断入口：
 
 - `/translate debug`：查看 `logs/latest.log`。
-- `/translate coverage`：查看 `config/npc_translator_missing.tsv`。
-- `F8` 或 `/translate report <备注>`：查看 `config/npc_translator_reports.txt`。
+- `/translate coverage`：查看 `config/npcTranslator/missing.tsv`。
+- `F8` 或 `/translate report <备注>`：查看 `config/npcTranslator/reports.txt`。
 
 生成数据变更需检查生成差异和占位符保留情况；采集表中未填写“校对译名”或占位符不匹配的行会跳过。交付时明确说明构建阻塞和未执行的客户端场景，不得将未验证内容描述为 QA 已通过。
 

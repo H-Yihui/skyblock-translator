@@ -1,8 +1,8 @@
 package com.npctranslator;
 
+import com.npctranslator.config.ModPaths;
 import com.npctranslator.log.ModLog;
 import com.npctranslator.text.ComponentFormatting;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 
 import java.io.BufferedReader;
@@ -42,7 +42,7 @@ import net.minecraft.client.Minecraft;
 
 /**
  * 将游戏内展示的所有英文文本（物品名称与描述、菜单标题、侧边栏、Tab 列表、屏幕标题、动作栏、
- * Boss 血条、聊天、名称标签及其他模组提示）无论是否已翻译均记录至 config/npc_translator_text.tsv。
+ * Boss 血条、聊天、名称标签及其他模组提示）无论是否已翻译均记录至 config/npcTranslator/text.tsv。
  * 数字会折叠为 {0}，且每个“类别 + 模板”只写入一次，便于后续导入术语表。
  */
 public final class TextCollector {
@@ -65,10 +65,10 @@ public final class TextCollector {
     public static final String BOOK = "书本";
     public static final String HOVER = "悬停提示";
 
-    public static final File FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_text.tsv");
+    public static final File FILE = ModPaths.COLLECTED_TEXT.toFile();
 
     /** 1.5.1-zh.3-beta.5 版本的旧文件（仅记录菜单物品），首次加载时会自动迁移转换。 */
-    private static final File OLD_FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_menu_text.tsv");
+    private static final File OLD_FILE = ModPaths.LEGACY_MENU_TEXT.toFile();
     private static final String HEADER = "类别\t位置\t英文（数字为 {0}）\t原文示例\t当前译文\n";
     private static final int LIMIT = 200000;
     private static final Pattern CJK = Pattern.compile("[\\u4e00-\\u9fff]");
@@ -105,11 +105,11 @@ public final class TextCollector {
             + "|\\[\\d+\\] (?:\\S{1,3} )?[A-Za-z0-9_]{1,16}(?: \\S{1,4})?: )");
 
     /**
-     * 带完整颜色代码的提示框样本（config/npc_translator_tooltips.jsonl，每行一个 JSON 对象）：
+     * 带完整颜色代码的提示框样本（config/npcTranslator/tooltips.jsonl，每行一个 JSON 对象）：
      * 用于离线回放并校验翻译后提示框的断行、合并与颜色排版。
      * 每个“菜单 + 提示框结构（数字折叠）”仅保留一个样本，上限 30,000 条。
      */
-    public static final File SAMPLES = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator_tooltips.jsonl");
+    public static final File SAMPLES = ModPaths.TOOLTIP_SAMPLES.toFile();
     private static final Set<String> SAMPLE_KEYS = new HashSet<>();
     private static boolean samplesLoaded = false;
 
@@ -154,6 +154,7 @@ public final class TextCollector {
                     JsonArray a = new JsonArray();
                     for (String l : copy) a.add(anonymize(l));
                     o.add("lines", a);
+                    ModPaths.ensureDir();
                     try (Writer w = new OutputStreamWriter(new FileOutputStream(SAMPLES, true), StandardCharsets.UTF_8)) {
                         w.write(o.toString() + "\n");
                     }
@@ -226,6 +227,7 @@ public final class TextCollector {
 
     public static synchronized void flush() {
         if (PENDING.isEmpty()) return;
+        ModPaths.ensureDir();
         boolean header = !FILE.exists();
         try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE, true), StandardCharsets.UTF_8)) {
             if (header) w.write(HEADER);
@@ -335,13 +337,15 @@ public final class TextCollector {
             return;
         }
         if (changed) {
+            ModPaths.ensureDir();
             try {
                 Files.copy(FILE.toPath(), new File(FILE.getPath() + ".bak").toPath(), StandardCopyOption.REPLACE_EXISTING);
             } catch (Exception e) {
                 ModLog.COLLECTOR.warn("备份采集文本文件失败：{}", e.getMessage());
                 return;
             }
-            try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE), StandardCharsets.UTF_8)) {
+            ModPaths.ensureDir();
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE), StandardCharsets.UTF_8)) {
                 w.write(HEADER);
                 for (String row : kept) w.write(row + "\n");
             } catch (Exception e) {
@@ -369,6 +373,7 @@ public final class TextCollector {
             ModLog.COLLECTOR.warn("读取旧版菜单采集文件失败：{}", e.getMessage());
             return;
         }
+        ModPaths.ensureDir();
         try (Writer w = new OutputStreamWriter(new FileOutputStream(FILE), StandardCharsets.UTF_8)) {
             w.write(HEADER);
             for (String row : rows) w.write(row + "\n");

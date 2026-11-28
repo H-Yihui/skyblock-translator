@@ -180,7 +180,7 @@
   "text.autoconfig.npc_translator.option.customPrompt": "Custom prompt",
   "text.autoconfig.npc_translator.option.customPrompt.tooltip": "Extra context appended to the system prompt of every AI provider. Google Translate ignores it.",
   "text.autoconfig.npc_translator.option.useGlossary": "Use glossary",
-  "text.autoconfig.npc_translator.option.useGlossary.tooltip": "Inject matching entries from config/npc_translator_glossary.json into the prompt.",
+  "text.autoconfig.npc_translator.option.useGlossary.tooltip": "Inject matching entries from config/npcTranslator/glossary.json into the prompt.",
   "text.autoconfig.npc_translator.option.normalizeNumbers": "Number placeholders",
   "text.autoconfig.npc_translator.option.normalizeNumbers.tooltip": "Replace numbers with {0},{1} before caching, so lines that only differ in numbers are translated once.",
   "text.autoconfig.npc_translator.option.clearDictOnDisconnect": "Clear dictionary on disconnect",
@@ -189,7 +189,7 @@
   "text.autoconfig.npc_translator.option.autoItemProvider.tooltip": "Provider used when \"Auto translate items\" is on.",
   "text.autoconfig.npc_translator.group.fixed": "Fixed translations / Sidebar / Held item name",
   "text.autoconfig.npc_translator.option.usePhrasebook": "Use phrase book",
-  "text.autoconfig.npc_translator.option.usePhrasebook.tooltip": "Prefer curated translations from config/npc_translator_phrasebook.json (no API call).",
+  "text.autoconfig.npc_translator.option.usePhrasebook.tooltip": "Prefer curated translations from config/npcTranslator/phrasebook.json (no API call).",
   "text.autoconfig.npc_translator.option.fixedChatTranslation": "Fixed chat translations",
   "text.autoconfig.npc_translator.option.fixedChatTranslation.tooltip": "Replace system messages / NPC lines that have a fixed translation.",
   "text.autoconfig.npc_translator.option.translateSidebar": "Translate sidebar",
@@ -212,7 +212,7 @@
   "text.autoconfig.npc_translator.option.autoShowStoredChat": "Auto-show stored chat translations",
   "text.autoconfig.npc_translator.option.autoShowStoredChat.tooltip": "A chat message you have translated before (same text, numbers may differ) is shown translated right away from the dictionary, without an API call. Click the prefix to see the original.",
   "text.autoconfig.npc_translator.option.enchantHintMode": "Enchantment subtitles",
-  "text.autoconfig.npc_translator.option.enchantHintMode.tooltip": "Under item tooltips, list every enchantment as \"Chinese name · English name - short function\". Data can be edited in config/npc_translator_enchants.json.",
+  "text.autoconfig.npc_translator.option.enchantHintMode.tooltip": "Under item tooltips, list every enchantment as \"Chinese name · English name - short function\". Data can be edited in config/npcTranslator/enchants.json.",
   "npctranslator.config.enchant_hint.off": "Off",
   "npctranslator.config.enchant_hint.shift": "Hold Shift",
   "npctranslator.config.enchant_hint.always": "Always",
@@ -240,5 +240,5 @@
   "npctranslator.tooltip.subtitle.aliases": "aka",
   "npctranslator.tooltip.footer.local_translate": "[%s] Translate · [%s] Translator settings · [%s] Report translation",
   "text.autoconfig.npc_translator.option.collectMenuText": "Collect game text",
-  "text.autoconfig.npc_translator.option.collectMenuText.tooltip": "Record all English text the game shows (item names and descriptions, menu titles, sidebar, Tab list, titles, action bar, boss bars, chat, name tags, other mods' tooltips) with the current translation to config/npc_translator_text.tsv, for extending the term table. Controlled only by this switch, independent of the translation settings. Your own name is written as {玩家}; player chat is skipped. Local file only."
+  "text.autoconfig.npc_translator.option.collectMenuText.tooltip": "Record all English text the game shows (item names and descriptions, menu titles, sidebar, Tab list, titles, action bar, boss bars, chat, name tags, other mods' tooltips) with the current translation to config/npcTranslator/text.tsv, for extending the term table. Controlled only by this switch, independent of the translation settings. Your own name is written as {玩家}; player chat is skipped. Local file only."
 }

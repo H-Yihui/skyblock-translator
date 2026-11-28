@@ -180,7 +180,7 @@
   "text.autoconfig.npc_translator.option.customPrompt": "自定义提示词",
   "text.autoconfig.npc_translator.option.customPrompt.tooltip": "追加到所有 AI 引擎（Gemini/Groq/Mistral/OpenRouter/自定义）系统提示词里的说明。Google 翻译不支持提示词。",
   "text.autoconfig.npc_translator.option.useGlossary": "启用术语表",
-  "text.autoconfig.npc_translator.option.useGlossary.tooltip": "把 config/npc_translator_glossary.json 里出现在当前文本中的词条附加到提示词，统一译名。文件改完自动生效。",
+  "text.autoconfig.npc_translator.option.useGlossary.tooltip": "把 config/npcTranslator/glossary.json 里出现在当前文本中的词条附加到提示词，统一译名。文件改完自动生效。",
   "text.autoconfig.npc_translator.option.normalizeNumbers": "数字占位缓存",
   "text.autoconfig.npc_translator.option.normalizeNumbers.tooltip": "翻译和缓存前把数字替换成 {0}{1}，同一句话数字变了也不用重新翻译。",
   "text.autoconfig.npc_translator.option.clearDictOnDisconnect": "退出服务器时清空词典",
@@ -189,7 +189,7 @@
   "text.autoconfig.npc_translator.option.autoItemProvider.tooltip": "开启“自动翻译物品”时用哪个引擎（原版固定为 Google）。",
   "text.autoconfig.npc_translator.group.fixed": "固定译文 / 侧边栏 / 手持物品名",
   "text.autoconfig.npc_translator.option.usePhrasebook": "使用固定译文短语库",
-  "text.autoconfig.npc_translator.option.usePhrasebook.tooltip": "优先使用 config/npc_translator_phrasebook.json 里的人工校对译文（来自 SkyBlockZH），命中的内容不调用 AI。",
+  "text.autoconfig.npc_translator.option.usePhrasebook.tooltip": "优先使用 config/npcTranslator/phrasebook.json 里的人工校对译文（来自 SkyBlockZH），命中的内容不调用 AI。",
   "text.autoconfig.npc_translator.option.fixedChatTranslation": "聊天提示固定翻译",
   "text.autoconfig.npc_translator.option.fixedChatTranslation.tooltip": "系统提示和 NPC 对话在短语库里有译文时，直接显示中文。",
   "text.autoconfig.npc_translator.option.translateSidebar": "翻译侧边栏",
@@ -212,7 +212,7 @@
   "text.autoconfig.npc_translator.option.autoShowStoredChat": "自动显示已存的聊天译文",
   "text.autoconfig.npc_translator.option.autoShowStoredChat.tooltip": "翻译过的聊天消息（文字相同，数字不同也算）再出现时直接用词典里的译文显示，不调用 AI。比如 SkyHanni 的“获得了 X 硬币”这类固定格式提示。点前面的 [翻译] 可以看原文。",
   "text.autoconfig.npc_translator.option.enchantHintMode": "附魔副标题",
-  "text.autoconfig.npc_translator.option.enchantHintMode.tooltip": "在物品描述下方逐个列出附魔：中文名、英文原名和一句话功能。内容可以在 config/npc_translator_enchants.json 里改。",
+  "text.autoconfig.npc_translator.option.enchantHintMode.tooltip": "在物品描述下方逐个列出附魔：中文名、英文原名和一句话功能。内容可以在 config/npcTranslator/enchants.json 里改。",
   "npctranslator.config.enchant_hint.off": "关闭",
   "npctranslator.config.enchant_hint.shift": "按住 Shift 显示",
   "npctranslator.config.enchant_hint.always": "一直显示",
@@ -240,5 +240,5 @@
   "npctranslator.tooltip.subtitle.aliases": "别称",
   "npctranslator.tooltip.footer.local_translate": "[%s] 翻译 · [%s] 翻译设置 · [%s] 反馈翻译问题",
   "text.autoconfig.npc_translator.option.collectMenuText": "收集游戏原文",
-  "text.autoconfig.npc_translator.option.collectMenuText.tooltip": "把游戏中显示的英文（物品名称与描述、菜单标题、侧边栏、Tab 列表、屏幕标题、动作栏、Boss 血条、聊天、头顶名字、其他模组提示等）连同当前译文记录到 config/npc_translator_text.tsv，用于补充术语表。只受这一个开关控制，与翻译相关的设置无关。玩家本人的游戏名记录为 {玩家}，不记录玩家聊天。只写本地文件，不上传。"
+  "text.autoconfig.npc_translator.option.collectMenuText.tooltip": "把游戏中显示的英文（物品名称与描述、菜单标题、侧边栏、Tab 列表、屏幕标题、动作栏、Boss 血条、聊天、头顶名字、其他模组提示等）连同当前译文记录到 config/npcTranslator/text.tsv，用于补充术语表。只受这一个开关控制，与翻译相关的设置无关。玩家本人的游戏名记录为 {玩家}，不记录玩家聊天。只写本地文件，不上传。"
 }

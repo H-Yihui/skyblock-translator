@@ -4,15 +4,14 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.npctranslator.log.ModLog;
 import com.npctranslator.engine.TranslationEngine;
-import net.fabricmc.loader.api.FabricLoader;
 
-import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
 public class ModConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final File FILE = new File(FabricLoader.getInstance().getConfigDir().toFile(), "npc_translator.json");
 
     public static ModConfig INSTANCE = new ModConfig();
 
@@ -56,7 +55,7 @@ public class ModConfig {
     /** 中文增强版：打开菜单时在后台把整页物品一次翻完 */
     public boolean autoTranslatePage = false;
 
-    /** 中文增强版：把打开过的菜单文字记录到 config/npc_translator_menu_text.tsv，用来补术语表 */
+    /** 中文增强版：把游戏内未翻译与已翻译的文本记录到 config/npcTranslator/text.tsv，用来补术语表 */
     public boolean collectMenuText = true;
 
     /** 曾经翻译过的物品在后续再次打开（如重开菜单）时自动显示译文。 */
@@ -88,7 +87,7 @@ public class ModConfig {
     /** 附加到所有 AI 服务商系统 Prompt 末尾的额外上下文。 */
     public String customPrompt = DEFAULT_CUSTOM_PROMPT;
 
-    /** 将 config/npc_translator_glossary.json 中命中的术语注入 Prompt。 */
+    /** 将 config/npcTranslator/glossary.json 中命中的术语注入 Prompt。 */
     public boolean useGlossary = true;
 
     /** 缓存与翻译前将动态数字替换为 {0}、{1}... 占位符。 */
@@ -100,7 +99,7 @@ public class ModConfig {
     /** “自动翻译物品”使用的服务商（原版硬编码为 Google）。 */
     public TranslationProvider autoItemProvider = TranslationProvider.CUSTOM;
 
-    /** 启用来自 config/npc_translator_phrasebook.json 的固定句式翻译（不请求 API）。 */
+    /** 启用来自 config/npcTranslator/phrasebook.json 的固定句式翻译（不请求 API）。 */
     public boolean usePhrasebook = true;
 
     /** 替换存在固定译文的聊天系统消息与 NPC 对话。 */
@@ -146,8 +145,8 @@ public class ModConfig {
     public int chatBubbleMaxDistance = 16;
 
     public static void load() {
-        if (FILE.exists()) {
-            try (FileReader reader = new FileReader(FILE)) {
+        if (Files.exists(ModPaths.CONFIG)) {
+            try (Reader reader = Files.newBufferedReader(ModPaths.CONFIG, StandardCharsets.UTF_8)) {
                 INSTANCE = GSON.fromJson(reader, ModConfig.class);
                 if (INSTANCE == null) {
                     INSTANCE = new ModConfig();
@@ -165,7 +164,8 @@ public class ModConfig {
         if (INSTANCE != null) {
             INSTANCE.validate();
         }
-        try (FileWriter writer = new FileWriter(FILE)) {
+        ModPaths.ensureDir();
+        try (Writer writer = Files.newBufferedWriter(ModPaths.CONFIG, StandardCharsets.UTF_8)) {
             GSON.toJson(INSTANCE, writer);
         } catch (Exception e) {
             ModLog.CONFIG.error("保存配置文件失败", e);
