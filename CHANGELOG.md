@@ -4,7 +4,7 @@
 
 版本号格式为 `<原模组版本>-zh.<序号>`，例如 `1.5.1-zh.2` 表示基于原模组 1.5.1 的第 2 个中文版。带 `-beta.N` 后缀的为预发布版本，其变更计入对应的正式版条目。
 
-## 未发布
+## [1.0.0] - 2026-11-29
 
 ### 新增
 
@@ -17,6 +17,9 @@
 ### 变更
 
 - 移除物品／整页翻译的局部并发波次，批次直接入统一任务队列；跨线程保留菜单与聊天上下文，断线取消 engine 任务，客户端退出时关闭调度器。
+- 完成 `trigger/` 与 `service/`（`item/`、`chat/`、`surface/`、`translation/`、`lexicon/`、`telemetry/`）分层重构，`mixin/` 保持最薄转发；抽离 `GlobalExceptionHandler` 为全部 7 个触发器提供统一异常边界兜底与 10 秒限频告警。
+- 统一全仓 SLF4J 日志职责至 `ModLog`，将本地配置与数据文件路径统一收敛至 `config/npcTranslator/` 并支持旧版自动迁移，分区重构 `ModConfig` 并外置 `local_rules.json` 静态规则表。
+- 拆解 `ItemTooltipService` 及全仓 51 个高圈复杂度方法（全部降至 `<= 15`），补充编号分段中文注释与自顶向下方法排序，并新增 `ConfigAndRulesTest.triggerBoundaryGuards()` 回归场景。
 
 ### 构建与兼容
 
@@ -231,6 +234,7 @@
 
 - 许可协议由 MIT 变更为 GPL-3.0，原 MIT 版权声明保留于 NOTICE.md。
 
+[1.0.0]: https://github.com/H-Yihui/skyblock-translator/releases/tag/v1.0.0
 [1.5.1-zh.3]: https://github.com/starlightgl/skyblock-zh-translator/releases/tag/v1.5.1-zh.3
 [1.5.1-zh.2]: https://github.com/starlightgl/skyblock-zh-translator/releases/tag/v1.5.1-zh.2
 [1.5.1-zh.1]: https://github.com/starlightgl/skyblock-zh-translator/releases/tag/v1.5.1-zh.1

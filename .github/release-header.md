@@ -11,5 +11,5 @@
 2. 将与游戏版本对应的 jar 放入 `mods` 目录。如已安装原版 NPC & Items Translator，请先将其移除（两者的模组 ID 相同）。
 3. 升级时以新版 jar 替换旧版即可，设置与已存译文会保留。
 
-使用说明见 [README](https://github.com/starlightgl/skyblock-zh-translator#readme)。
+使用说明见 [README](https://github.com/H-Yihui/skyblock-translator#readme)。
 
