@@ -1,6 +1,6 @@
 package com.npctranslator.mixin;
 
-import com.npctranslator.HudTranslator;
+import com.npctranslator.trigger.SurfaceTrigger;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Display;
 import org.spongepowered.asm.mixin.Mixin;
@@ -25,11 +25,12 @@ public abstract class TextDisplayMixin {
     @Unique private int npctranslator$checkCounter;
 
     @Inject(method = "cacheDisplay", at = @At("HEAD"), require = 0)
-    private void npctranslator$refreshWhenTranslated(Display.TextDisplay.LineSplitter splitter, CallbackInfoReturnable<Display.TextDisplay.CachedInfo> cir) {
+    private void npctranslator$refreshWhenTranslated(Display.TextDisplay.LineSplitter splitter,
+                                                     CallbackInfoReturnable<Display.TextDisplay.CachedInfo> cir) {
         if (clientDisplayCache == null || npctranslator$cachedTranslated || textRenderState == null) return;
-        if (++npctranslator$checkCounter < 40) return; // 约每 2 秒检查一次（20fps 下每个实体）
+        if (++npctranslator$checkCounter < 40) return;
         npctranslator$checkCounter = 0;
-        if (HudTranslator.hasWorldText(textRenderState.text())) {
+        if (SurfaceTrigger.hasWorldText(textRenderState.text())) {
             clientDisplayCache = null;
         }
     }
@@ -40,7 +41,7 @@ public abstract class TextDisplayMixin {
             require = 0)
     private Component npctranslator$translateText(Display.TextDisplay.TextRenderState state) {
         Component original = state.text();
-        Component translated = HudTranslator.worldText(original);
+        Component translated = SurfaceTrigger.onWorldText(original);
         npctranslator$cachedTranslated = translated != null;
         return translated != null ? translated : original;
     }

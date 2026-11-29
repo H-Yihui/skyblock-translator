@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SkyBlock 中文翻译模组 — 全业务、触发器与数据流向全景图谱</title>
+<style>
+  :root {
+    --bg-body: #0d1117;
+    --bg-sidebar: #161b22;
+    --bg-card: #161b22;
+    --bg-elevated: #1c222b;
+    --bg-code: #0b0f14;
+    --border: #30363d;
+    --text-main: #e6edf3;
+    --text-muted: #8b949e;
+    --text-dim: #6e7681;
+    --accent: #58a6ff;
+    --accent-soft: rgba(88, 166, 255, 0.14);
+    --green: #3fb950;
+    --green-soft: rgba(63, 185, 80, 0.14);
+    --orange: #d29922;
+    --orange-soft: rgba(210, 153, 34, 0.14);
+    --red: #f85149;
+    --red-soft: rgba(248, 81, 73, 0.14);
+    --purple: #a371f7;
+    --purple-soft: rgba(163, 113, 247, 0.14);
+    --cyan: #39c5cf;
+    --cyan-soft: rgba(57, 197, 207, 0.14);
+    --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+
+  html[data-theme="light"] {
+    --bg-body: #f6f8fa;
+    --bg-sidebar: #ffffff;
+    --bg-card: #ffffff;
+    --bg-elevated: #f0f3f6;
+    --bg-code: #f3f4f6;
+    --border: #d0d7de;
+    --text-main: #1f2328;
+    --text-muted: #59636e;
+    --text-dim: #818b98;
+    --accent: #0969da;
+    --accent-soft: rgba(9, 105, 218, 0.1);
+    --green: #1a7f37;
+    --green-soft: rgba(26, 127, 55, 0.1);
+    --orange: #9a6700;
+    --orange-soft: rgba(154, 103, 0, 0.1);
+    --red: #cf222e;
+    --red-soft: rgba(207, 34, 46, 0.1);
+    --purple: #8250df;
+    --purple-soft: rgba(130, 80, 223, 0.1);
+    --cyan: #0b7a85;
+    --cyan-soft: rgba(11, 122, 133, 0.1);
+    --shadow: 0 2px 10px rgba(31, 35, 40, 0.08);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg-body);
+    color: var(--text-main);
+    line-height: 1.6;
+    font-size: 14px;
+  }
+
+  .app { display: grid; grid-template-columns: 255px 1fr; min-height: 100vh; }
+
+  .sidebar {
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    background: var(--bg-sidebar); border-right: 1px solid var(--border);
+    padding: 20px 16px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .brand { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .brand h1 { margin: 0 0 4px; font-size: 16px; font-weight: 800; }
+  .brand .sub { font-size: 12px; color: var(--text-muted); }
+
+  .nav-group-title {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+    color: var(--text-dim); margin: 8px 8px 4px; text-transform: uppercase;
+  }
+  .nav-links { display: flex; flex-direction: column; gap: 3px; }
+  .nav-links a {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; border-radius: 6px; color: var(--text-muted);
+    text-decoration: none; font-size: 13px; transition: 0.15s;
+  }
+  .nav-links a:hover { background: var(--bg-elevated); color: var(--text-main); }
+  .nav-links a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  .sidebar-footer {
+    margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border);
+    font-size: 12px; color: var(--text-muted); display: flex; flex-direction: column; gap: 8px;
+  }
+
+  .main { padding: 26px 34px 80px; max-width: 1320px; width: 100%; margin: 0 auto; }
+  .topbar {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+    gap: 14px; padding-bottom: 16px; margin-bottom: 24px; border-bottom: 1px solid var(--border);
+  }
+
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 18px; box-shadow: var(--shadow);
+  }
+  .kpi-num { font-size: 24px; font-weight: 800; font-family: var(--mono); }
+  .kpi-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+  section { margin-bottom: 44px; scroll-margin-top: 20px; }
+  h2.sec-title { margin: 0 0 6px; font-size: 20px; display: flex; align-items: center; gap: 8px; }
+  .sec-desc { margin: 0 0 16px; color: var(--text-muted); font-size: 13.5px; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+    border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text-muted);
+  }
+  .badge.blue { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .badge.green { background: var(--green-soft); color: var(--green); border-color: transparent; }
+  .badge.orange { background: var(--orange-soft); color: var(--orange); border-color: transparent; }
+  .badge.red { background: var(--red-soft); color: var(--red); border-color: transparent; }
+  .badge.purple { background: var(--purple-soft); color: var(--purple); border-color: transparent; }
+  .badge.cyan { background: var(--cyan-soft); color: var(--cyan); border-color: transparent; }
+  .badge.jump { cursor: pointer; text-decoration: none; }
+  .badge.jump:hover { filter: brightness(1.15); }
+
+  .btn {
+    padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg-elevated); color: var(--text-main); cursor: pointer;
+    font-size: 12px; font-weight: 600; transition: 0.15s;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+  .search-box {
+    flex: 1; min-width: 220px; padding: 7px 12px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--bg-code); color: var(--text-main); font-size: 13px;
+  }
+  .search-box:focus { outline: none; border-color: var(--accent); }
+
+  code, .mono {
+    font-family: var(--mono); font-size: 12px; background: var(--bg-code);
+    padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border);
+  }
+
+  .svg-wrap {
+    background: var(--bg-code); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px; overflow-x: auto; margin-bottom: 14px;
+  }
+  svg text { font-family: var(--sans); }
+  svg .svg-mono { font-family: var(--mono); }
+  .svg-node { transition: opacity 0.2s ease, stroke-width 0.2s ease; cursor: pointer; }
+  .svg-edge { transition: opacity 0.2s ease, stroke-width 0.2s ease; }
+
+  /* 原子业务卡片 */
+  .biz-list { display: flex; flex-direction: column; gap: 14px; }
+  .biz-card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-left: 4px solid var(--accent); border-radius: 10px; padding: 16px 18px;
+    box-shadow: var(--shadow); transition: box-shadow 0.2s, border-color 0.2s;
+  }
+  .biz-card.highlight { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+  .biz-card[data-domain="D1"] { border-left-color: #58a6ff; }
+  .biz-card[data-domain="D2"] { border-left-color: #a371f7; }
+  .biz-card[data-domain="D3"] { border-left-color: #39c5cf; }
+  .biz-card[data-domain="D4"] { border-left-color: #3fb950; }
+  .biz-card[data-domain="D5"] { border-left-color: #d29922; }
+  .biz-card[data-domain="D6"] { border-left-color: #f85149; }
+
+  .biz-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .biz-title { font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .biz-id { font-family: var(--mono); font-size: 12px; padding: 2px 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); }
+
+  /* 横向数据流步骤条 */
+  .flow-strip {
+    display: flex; align-items: stretch; flex-wrap: wrap; gap: 6px;
+    margin: 12px 0; padding: 10px; border-radius: 8px;
+    background: var(--bg-code); border: 1px solid var(--border);
+  }
+  .flow-step {
+    flex: 1; min-width: 150px; padding: 8px 10px; border-radius: 6px;
+    background: var(--bg-card); border: 1px solid var(--border);
+  }
+  .flow-step .step-k { font-size: 10.5px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; }
+  .flow-step .step-v { font-size: 12px; margin-top: 2px; }
+  .flow-arrow { display: flex; align-items: center; color: var(--text-dim); font-weight: 800; padding: 0 2px; }
+
+  .meta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+  .meta-box {
+    padding: 8px 10px; border-radius: 6px; background: var(--bg-elevated);
+    border: 1px solid var(--border); font-size: 12px;
+  }
+  .meta-box .lbl { font-weight: 700; color: var(--text-muted); margin-bottom: 4px; font-size: 11.5px; }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--bg-elevated); font-weight: 700; color: var(--text-muted); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg-elevated); }
+
+  .callout {
+    padding: 12px 14px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg-elevated); margin: 10px 0; font-size: 13px;
+  }
+  .callout.warn { border-left: 4px solid var(--red); background: var(--red-soft); }
+  .callout.info { border-left: 4px solid var(--accent); background: var(--accent-soft); }
+  .callout.tip { border-left: 4px solid var(--green); background: var(--green-soft); }
+
+  @media (max-width: 1020px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    .grid-4, .grid-3, .grid-2, .meta-grid { grid-template-columns: 1fr; }
+    .main { padding: 18px 14px 60px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>SkyBlock ZH 业务图谱</h1>
+      <div class="sub">先拆业务：全业务 · 触发器 · 数据流向</div>
+    </div>
+
+    <div>
+      <div class="nav-group-title">业务全景导航</div>
+      <nav class="nav-links" id="navLinks">
+        <a href="#panorama" class="active">1. 业务全景与三列流向图</a>
+        <a href="#businesses">2. 6 大业务域 / 17 项原子业务</a>
+        <a href="#triggers">3. 全仓触发器全景矩阵</a>
+        <a href="#dataflows">4. 全量数据资产与状态台账</a>
+        <a href="#cuts">5. 从业务反推拆分切口</a>
+      </nav>
+    </div>
+
+    <div class="sidebar-footer">
+      <div>基线：<code>cbb5ab3</code> · MC <code>26.2</code>/<code>26.3</code></div>
+      <div>姊妹文档：<a href="architecture-study.html" style="color:var(--accent);">architecture-study.html</a></div>
+      <button class="btn" id="themeBtn" type="button">切换亮色 / 暗色主题</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div style="font-size:22px;font-weight:800;">先拆业务：SkyBlock 中文翻译模组「业务 · 触发器 · 数据流向」全景</div>
+        <div style="color:var(--text-muted);font-size:13px;">先看清模组到底做了多少件事、是谁触发的、读写了什么数据，再决定 DDD 怎么划界与抽离。</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <span class="badge blue">6 大业务域</span>
+        <span class="badge purple">17 项原子业务</span>
+        <span class="badge orange">5 类触发源</span>
+        <span class="badge green">16 随包资产 + 10 本地文件</span>
+      </div>
+    </div>
+
+    <!-- 1. 全景图 -->
+    <section id="panorama">
+      <h2 class="sec-title">1. 业务全景与「触发器 → 业务域 → 数据流向」总图</h2>
+      <p class="sec-desc">点击下方任意业务域按钮，可在 SVG 总图中高亮该业务域的入口触发源与读写数据终点。</p>
+
+      <div class="grid-4">
+        <div class="card"><div class="kpi-num" style="color:var(--accent);">6 域 / 17 项</div><div class="kpi-label">端到端原子业务（B01 ~ B17）</div></div>
+        <div class="card"><div class="kpi-num" style="color:var(--purple);">18 + 6 + 15</div><div class="kpi-label">18 Mixin + 6 Fabric 事件 + 15 命令/伪命令</div></div>
+        <div class="card"><div class="kpi-num" style="color:var(--green);">16 + 10</div><div class="kpi-label">16 随包 JSON 资产 + 10 <code>config/npcTranslator/</code> 文件</div></div>
+        <div class="card"><div class="kpi-num" style="color:var(--red);">7 后台线程</div><div class="kpi-label">虚拟线程消费 / 定时批译 / 采集刷盘 / TTS / 覆盖率</div></div>
+      </div>
+
+      <div class="filters" id="domainHighlightBar"></div>
+
+      <div class="card">
+        <div class="svg-wrap" style="margin-bottom:0;">
+          <svg id="panoramaSvg" viewBox="0 0 1080 510" width="100%" style="min-width:920px;">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M0 1 L10 5 L0 9 z" fill="#8b949e"/>
+              </marker>
+            </defs>
+
+            <!-- 列标题 -->
+            <text x="145" y="24" text-anchor="middle" fill="var(--text-muted)" font-size="13" font-weight="800">左列：触发器 (Triggers)</text>
+            <text x="530" y="24" text-anchor="middle" fill="var(--text-muted)" font-size="13" font-weight="800">中列：6 大业务域 (Business Domains)</text>
+            <text x="920" y="24" text-anchor="middle" fill="var(--text-muted)" font-size="13" font-weight="800">右列：数据载体与外部出口 (Data Flow)</text>
+
+            <!-- 连线（由 JS 根据数据驱动并绑定域过滤） -->
+            <g id="svgEdges"></g>
+
+            <!-- 左列节点：5 类触发器 -->
+            <g class="svg-node" data-domains="D1,D3" data-node="T1">
+              <rect x="20" y="45" width="250" height="72" rx="8" fill="var(--bg-card)" stroke="#58a6ff" stroke-width="1.5"/>
+              <text x="34" y="68" fill="#58a6ff" font-size="12.5" font-weight="700">T1. 物品与 UI 渲染 Mixin</text>
+              <text x="34" y="86" fill="var(--text-muted)" font-size="11">ItemStackMixin · GuiGraphicsMixin</text>
+              <text x="34" y="103" fill="var(--text-muted)" font-size="11">WidgetTooltip · BookAccess · HoverText</text>
+            </g>
+
+            <g class="svg-node" data-domains="D3,D5" data-node="T2">
+              <rect x="20" y="135" width="250" height="72" rx="8" fill="var(--bg-card)" stroke="#39c5cf" stroke-width="1.5"/>
+              <text x="34" y="158" fill="#39c5cf" font-size="12.5" font-weight="700">T2. HUD / 世界 / SkyHanni Mixin</text>
+              <text x="34" y="176" fill="var(--text-muted)" font-size="11">HudMixin · TabList · SkyHanniTab*</text>
+              <text x="34" y="193" fill="var(--text-muted)" font-size="11">BossHealth/Event · Container · Entity · Display</text>
+            </g>
+
+            <g class="svg-node" data-domains="D2,D5" data-node="T3">
+              <rect x="20" y="225" width="250" height="72" rx="8" fill="var(--bg-card)" stroke="#a371f7" stroke-width="1.5"/>
+              <text x="34" y="248" fill="#a371f7" font-size="12.5" font-weight="700">T3. 聊天消息、屏幕与伪命令</text>
+              <text x="34" y="266" fill="var(--text-muted)" font-size="11">MODIFY_GAME · CommandInterceptMixin</text>
+              <text x="34" y="283" fill="var(--text-muted)" font-size="11">ChatScreenMixin · ChatComponentMixin</text>
+            </g>
+
+            <g class="svg-node" data-domains="D1,D5,D6" data-node="T4">
+              <rect x="20" y="315" width="250" height="72" rx="8" fill="var(--bg-card)" stroke="#d29922" stroke-width="1.5"/>
+              <text x="34" y="338" fill="#d29922" font-size="12.5" font-weight="700">T4. 按键、Tick、命令与 GUI</text>
+              <text x="34" y="356" fill="var(--text-muted)" font-size="11">N/V/M/F8/Z · END_CLIENT_TICK · afterExtract</text>
+              <text x="34" y="373" fill="var(--text-muted)" font-size="11">/translate * · ModMenuIntegration</text>
+            </g>
+
+            <g class="svg-node" data-domains="D3,D4,D5,D6" data-node="T5">
+              <rect x="20" y="405" width="250" height="78" rx="8" fill="var(--bg-card)" stroke="#3fb950" stroke-width="1.5"/>
+              <text x="34" y="428" fill="#3fb950" font-size="12.5" font-weight="700">T5. 生命周期与后台定时器/线程</text>
+              <text x="34" y="446" fill="var(--text-muted)" font-size="11">onInitializeClient · JOIN/DISCONNECT/STOP</text>
+              <text x="34" y="463" fill="var(--text-muted)" font-size="11">HUD 2s 调度 · Flush 15s 刷盘 · Engine 消费者</text>
+            </g>
+
+            <!-- 中列节点：6 大业务域 -->
+            <g class="svg-node" data-domains="D1" data-node="D1" onclick="filterDomainAndJump('D1')">
+              <rect x="380" y="45" width="300" height="64" rx="8" fill="rgba(88,166,255,0.12)" stroke="#58a6ff" stroke-width="1.8"/>
+              <text x="394" y="68" fill="#58a6ff" font-size="13" font-weight="800">D1. 物品与容器菜单翻译 (B01~B04)</text>
+              <text x="394" y="88" fill="currentColor" font-size="11.5">单物品 Tooltip · 模组行补译 · 整页扫描 · 属性碎片</text>
+            </g>
+
+            <g class="svg-node" data-domains="D2" data-node="D2" onclick="filterDomainAndJump('D2')">
+              <rect x="380" y="122" width="300" height="64" rx="8" fill="rgba(163,113,247,0.12)" stroke="#a371f7" stroke-width="1.8"/>
+              <text x="394" y="145" fill="#a371f7" font-size="13" font-weight="800">D2. 聊天、NPC 对话与交互 (B05~B08)</text>
+              <text x="394" y="165" fill="currentColor" font-size="11.5">入站聊天/原位替换 · 输入框反译 · 头顶气泡 · TTS</text>
+            </g>
+
+            <g class="svg-node" data-domains="D3" data-node="D3" onclick="filterDomainAndJump('D3')">
+              <rect x="380" y="199" width="300" height="64" rx="8" fill="rgba(57,197,207,0.12)" stroke="#39c5cf" stroke-width="1.8"/>
+              <text x="394" y="222" fill="#39c5cf" font-size="13" font-weight="800">D3. HUD、世界标签与阅读表面 (B09~B11)</text>
+              <text x="394" y="242" fill="currentColor" font-size="11.5">计分板/Tab/Boss/全息/SkyHanni · 书本 · Hover 悬停</text>
+            </g>
+
+            <g class="svg-node" data-domains="D4" data-node="D4" onclick="filterDomainAndJump('D4')">
+              <rect x="380" y="276" width="300" height="64" rx="8" fill="rgba(63,185,80,0.12)" stroke="#3fb950" stroke-width="1.8"/>
+              <text x="394" y="299" fill="#3fb950" font-size="13" font-weight="800">D4. 翻译核心、词库与 AI 调度 (B12~B14)</text>
+              <text x="394" y="319" fill="currentColor" font-size="11.5">来源策略与规则匹配 · dict 词典 · Engine &amp; 6 AI 厂商</text>
+            </g>
+
+            <g class="svg-node" data-domains="D5" data-node="D5" onclick="filterDomainAndJump('D5')">
+              <rect x="380" y="353" width="300" height="64" rx="8" fill="rgba(210,153,34,0.12)" stroke="#d29922" stroke-width="1.8"/>
+              <text x="394" y="376" fill="#d29922" font-size="13" font-weight="800">D5. 采集、覆盖率与质量诊断 (B15~B16)</text>
+              <text x="394" y="396" fill="currentColor" font-size="11.5">原文与 Tooltip 样本采集 · 覆盖率统计 · 反馈报告/调试</text>
+            </g>
+
+            <g class="svg-node" data-domains="D6" data-node="D6" onclick="filterDomainAndJump('D6')">
+              <rect x="380" y="430" width="300" height="62" rx="8" fill="rgba(248,81,73,0.12)" stroke="#f85149" stroke-width="1.8"/>
+              <text x="394" y="453" fill="#f85149" font-size="13" font-weight="800">D6. 配置、引导与生命周期 (B17)</text>
+              <text x="394" y="473" fill="currentColor" font-size="11.5">7 分区配置与迁移 · 欢迎/帮助屏 · 版本更新提醒</text>
+            </g>
+
+            <!-- 右列节点：4 类数据载体 -->
+            <g class="svg-node" data-domains="D1,D2,D3,D4" data-node="S1">
+              <rect x="790" y="45" width="270" height="92" rx="8" fill="var(--bg-card)" stroke="#3fb950" stroke-width="1.5"/>
+              <text x="804" y="68" fill="#3fb950" font-size="12.5" font-weight="700">S1. 随包只读语料 (16 JSON)</text>
+              <text x="804" y="86" fill="var(--text-muted)" font-size="11">table_lines/names/shards · phrasebook</text>
+              <text x="804" y="102" fill="var(--text-muted)" font-size="11">glossary · runtime/hud/scoped/context</text>
+              <text x="804" y="118" fill="var(--text-muted)" font-size="11">enchants · fixes · local_rules · vanilla</text>
+            </g>
+
+            <g class="svg-node" data-domains="D1,D2,D3,D4,D5,D6" data-node="S2">
+              <rect x="790" y="152" width="270" height="106" rx="8" fill="var(--bg-card)" stroke="#d29922" stroke-width="1.5"/>
+              <text x="804" y="175" fill="#d29922" font-size="12.5" font-weight="700">S2. 本地配置与持久化 (10 文件)</text>
+              <text x="804" y="193" fill="var(--text-muted)" font-size="11">读写: config.json · dict.json</text>
+              <text x="804" y="209" fill="var(--text-muted)" font-size="11">用户叠加: glossary/phrasebook/enchants</text>
+              <text x="804" y="225" fill="var(--text-muted)" font-size="11">采集诊断: text.tsv · tooltips.jsonl</text>
+              <text x="804" y="241" fill="var(--text-muted)" font-size="11">missing.tsv · reports.txt · shards_missing</text>
+            </g>
+
+            <g class="svg-node" data-domains="D1,D2,D3,D4,D5" data-node="S3">
+              <rect x="790" y="273" width="270" height="96" rx="8" fill="var(--bg-card)" stroke="#58a6ff" stroke-width="1.5"/>
+              <text x="804" y="296" fill="#58a6ff" font-size="12.5" font-weight="700">S3. 运行时内存状态与渲染 UI</text>
+              <text x="804" y="314" fill="var(--text-muted)" font-size="11">ITEM_CACHE / LINE_MAP / PENDING_ITEMS</text>
+              <text x="804" y="330" fill="var(--text-muted)" font-size="11">ORIGINAL_MESSAGES / RECENT_NPC_LINES</text>
+              <text x="804" y="346" fill="var(--text-muted)" font-size="11">ThreadLocal(MENU/CHAT/COLLECTING)</text>
+              <text x="804" y="362" fill="var(--text-muted)" font-size="11">Hud 队列 · ChatBubble 栈 · 进度条</text>
+            </g>
+
+            <g class="svg-node" data-domains="D2,D4,D6" data-node="S4">
+              <rect x="790" y="384" width="270" height="98" rx="8" fill="var(--bg-card)" stroke="#f85149" stroke-width="1.5"/>
+              <text x="804" y="407" fill="#f85149" font-size="12.5" font-weight="700">S4. 外部网络出口 (HTTP)</text>
+              <text x="804" y="425" fill="var(--text-muted)" font-size="11">AI 网关: Google/Gemini/Groq/Mistral/</text>
+              <text x="804" y="441" fill="var(--text-muted)" font-size="11">OpenRouter/Custom (受 Engine 管控)</text>
+              <text x="804" y="457" fill="var(--text-muted)" font-size="11">UpdateChecker: GitHub Release API</text>
+              <text x="804" y="473" fill="var(--text-muted)" font-size="11">TTS: 在线语音接口 (独立后台下载)</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 17 项原子业务拆解 -->
+    <section id="businesses">
+      <h2 class="sec-title">2. 全模组 6 大业务域 / 17 项原子业务逐项拆解</h2>
+      <p class="sec-desc">每一项业务均给出：触发器、端到端数据流（输入 → 处理 → 读写交互 → 输出）、涉及数据源，以及当前逻辑落点（标红显示仍滞留在上帝类 <code>NPCTranslatorClient</code> 中的部分）。</p>
+
+      <div class="filters">
+        <input class="search-box" id="bizSearch" type="text" placeholder="搜索业务名称、触发器、文件、字段（如 dict.json / COLLECTING / Mixin / HubScreen）...">
+        <div class="filters" id="bizDomainFilters" style="margin-bottom:0;"></div>
+      </div>
+      <div class="filters" id="bizThreadFilters"></div>
+
+      <div class="biz-list" id="bizContainer"></div>
+    </section>
+
+    <!-- 3. 触发器全景矩阵 -->
+    <section id="triggers">
+      <h2 class="sec-title">3. 全仓触发器全景矩阵（所有入口一网打尽）</h2>
+      <p class="sec-desc">模组的所有行为都由以下 5 类触发源驱动。点击表格右侧的业务标签（如 <code>B01</code>）可直接跳转并高亮定位对应业务卡片。</p>
+
+      <div class="tabs" id="triggerTabs"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 110px;">触发类型</th>
+              <th style="width: 240px;">触发源 / 签名</th>
+              <th style="width: 155px;">执行线程</th>
+              <th>触发条件与传递给业务的载荷</th>
+              <th style="width: 165px;">驱动业务</th>
+            </tr>
+          </thead>
+          <tbody id="triggerBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. 数据资产与状态台账 -->
+    <section id="dataflows">
+      <h2 class="sec-title">4. 全量数据资产与状态流向台账</h2>
+      <p class="sec-desc">按“随包只读资产 → 本地读写文件 → 运行时内存共享状态 → 外部网络接口”四类彻底盘清模组的所有数据边界。</p>
+
+      <div class="tabs" id="dataTabs"></div>
+      <div id="dataView"></div>
+    </section>
+
+    <!-- 5. 从业务反推拆分切口 -->
+    <section id="cuts">
+      <h2 class="sec-title">5. 从业务与数据流向反推 DDD 拆分切口（供下一步讨论）</h2>
+      <p class="sec-desc">看清全部 17 项业务与数据所有权后，可以直接识别出哪些依赖应该变成稳定契约，哪些共享内存状态是拆上帝类的真正难点。</p>
+
+      <div class="grid-2" style="margin-bottom: 14px;">
+        <div class="card">
+          <h3 style="margin:0 0 10px;">4 条天然的跨域契约（Port / Domain Service）</h3>
+          <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;">
+            <div class="callout info" style="margin:0;">
+              <strong>1. <code>TranslationPolicy</code>（译文来源与命名空间策略）</strong><br>
+              收口 <code>source()</code>、<code>corpusAllowed()</code>、<code>aiAllowed()</code>、<code>dictNs(provider, menu)</code>、<code>getEffectiveLanguageCode()</code>。全仓 D1/D2/D3/D4 都只读此策略，不再反向依赖 <code>NPCTranslatorClient</code>。
+            </div>
+            <div class="callout tip" style="margin:0;">
+              <strong>2. <code>TranslationGateway</code>（统一 AI 翻译网关）</strong><br>
+              输入：文本列表、目标语言、System Prompt（或上下文类型）、<code>TranslationNamespace</code>；内部封装 <code>TranslationEngine</code> + ThreadLocal 透传 + 6 厂商协议适配，对外只返回 <code>CompletableFuture</code>。
+            </div>
+            <div class="callout info" style="margin:0;">
+              <strong>3. <code>DictionaryStore</code>（词典缓存仓库）</strong><br>
+              把目前拆在 <code>NPCTranslatorClient.dictGet/dictNs</code> 与 <code>TranslationDictionary</code> 里的 <code>PROVIDER@Menu</code> 回退查询合并为单一领域仓储接口。
+            </div>
+            <div class="callout tip" style="margin:0;">
+              <strong>4. <code>TelemetrySink</code>（采集、覆盖率与报告门面）</strong><br>
+              统一收口 <code>TextCollector</code>、<code>Coverage</code>、<code>TranslationReport</code> 与 <code>COLLECTING</code> 状态，让提示框/整页/HUD 只向门面发送领域事件而无需直接耦合文件细节。
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 10px;">拆上帝类前必须先解开的 3 个“状态缠绕点”</h3>
+          <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;">
+            <div class="callout warn" style="margin:0;">
+              <strong>缠绕点 A：<code>ITEM_CACHE</code> &amp; <code>ITEM_LINE_MAP</code> 被 4 处共同读写</strong><br>
+              <code>B01 单物品渲染</code> 读写它、<code>B03 整页扫描</code> 完成后清空它、<code>B13 /translate DeleteDict</code> 清空它、甚至 UI 面板 <code>HubScreen.java</code> 直接引用了 <code>NPCTranslatorClient.ITEM_CACHE / ITEM_LINE_MAP</code>！<br>
+              <span style="color:var(--text-muted);">→ 必须先抽出独立的 <code>TooltipCacheStore</code> 聚合根，所有清理走领域事件或方法调用，禁止外部直接碰 Map。</span>
+            </div>
+            <div class="callout warn" style="margin:0;">
+              <strong>缠绕点 B：<code>MENU_CONTEXT</code> &amp; <code>CHAT_CONTEXT</code> 是隐式 ThreadLocal 通道</strong><br>
+              <code>B01/B03</code> 和 <code>B05</code> 通过静态 ThreadLocal 把菜单名、NPC 上下文隔空传给深层的 <code>getTranslatedTextAsync</code> 与 <code>ItemLines</code>。<br>
+              <span style="color:var(--text-muted);">→ 拆成 DDD 时应改为显式值对象 <code>TranslationContext(menuNamespace, npcHistory, isTooltip)</code> 作为方法参数传入网关，仅在最底层适配器或彻底消除 ThreadLocal。</span>
+            </div>
+            <div class="callout warn" style="margin:0;">
+              <strong>缠绕点 C：<code>COLLECTING</code>（ThreadLocal&lt;Boolean&gt;）控制 Mixin 重入开关</strong><br>
+              <code>B03 整页扫描</code> 与 <code>B15 collectMenu</code> 调用 Minecraft 原生 <code>getTooltipLines</code> 采文字，需要靠 <code>COLLECTING=true</code> 通知 <code>ItemStackMixin</code> 不要触发 <code>B01</code> 渲染翻译。<br>
+              <span style="color:var(--text-muted);">→ 可改为显式参数或独立的 <code>TooltipReadModeScope implements AutoCloseable</code>（try-with-resources），把隐式全局开关显式化。</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 8px;">下一步讨论建议</h3>
+        <p style="margin:0;color:var(--text-muted);">基于上面的业务拆解，如果按 <strong>6 大业务域</strong> 对应到 DDD 限界上下文：</p>
+        <ol style="margin:8px 0 0;padding-left:20px;font-size:13px;display:flex;flex-direction:column;gap:5px;">
+          <li><strong>D4（翻译核心、词库与 AI 调度）</strong> 是所有上层业务的共享底座，内部纯度最高，建议最先独立。</li>
+          <li><strong>D1（物品与容器菜单）</strong>、<strong>D2（聊天、气泡与 TTS）</strong>、<strong>D3（HUD 与阅读）</strong> 是三个互相平行、互不依赖的上层应用场景。</li>
+          <li><strong>D5（采集与诊断）</strong> 应当作为“旁路监听/事件消费上下文”，只接收上游文本事件，不反向干扰主翻译链路。</li>
+          <li><strong>D6（配置、路径与启动入口）</strong> 充当组合根（Composition Root），在游戏启动时把以上上下文连接起来。</li>
+        </ol>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const DOMAINS = [
+  { id: "all", name: "全部业务域 (17)", color: "#58a6ff" },
+  { id: "D1", name: "D1 物品与容器菜单 (4)", color: "#58a6ff" },
+  { id: "D2", name: "D2 聊天、气泡与语音 (4)", color: "#a371f7" },
+  { id: "D3", name: "D3 HUD、世界与阅读 (3)", color: "#39c5cf" },
+  { id: "D4", name: "D4 翻译核心、词库与AI (3)", color: "#3fb950" },
+  { id: "D5", name: "D5 采集、覆盖与诊断 (2)", color: "#d29922" },
+  { id: "D6", name: "D6 配置、引导与生命周期 (1)", color: "#f85149" }
+];
+
+// 连线定义（左列 T* -> 中列 D* -> 右列 S*）
+const SVG_EDGES = [
+  { d: "D1", from: [270, 81], to: [380, 72], color: "#58a6ff" },
+  { d: "D1", from: [270, 345], to: [380, 86], color: "#58a6ff" },
+  { d: "D1", from: [680, 68], to: [790, 75], color: "#58a6ff" },
+  { d: "D1", from: [680, 77], to: [790, 195], color: "#58a6ff" },
+  { d: "D1", from: [680, 86], to: [790, 305], color: "#58a6ff" },
+
+  { d: "D2", from: [270, 261], to: [380, 154], color: "#a371f7" },
+  { d: "D2", from: [680, 144], to: [790, 100], color: "#a371f7" },
+  { d: "D2", from: [680, 154], to: [790, 325], color: "#a371f7" },
+  { d: "D2", from: [680, 166], to: [790, 455], color: "#a371f7" },
+
+  { d: "D3", from: [270, 171], to: [380, 224], color: "#39c5cf" },
+  { d: "D3", from: [270, 95], to: [380, 236], color: "#39c5cf" },
+  { d: "D3", from: [270, 435], to: [380, 245], color: "#39c5cf" },
+  { d: "D3", from: [680, 225], to: [790, 115], color: "#39c5cf" },
+  { d: "D3", from: [680, 238], to: [790, 345], color: "#39c5cf" },
+
+  { d: "D4", from: [270, 444], to: [380, 308], color: "#3fb950" },
+  { d: "D4", from: [680, 295], to: [790, 128], color: "#3fb950" },
+  { d: "D4", from: [680, 308], to: [790, 205], color: "#3fb950" },
+  { d: "D4", from: [680, 322], to: [790, 420], color: "#3fb950" },
+
+  { d: "D5", from: [270, 185], to: [380, 378], color: "#d29922" },
+  { d: "D5", from: [270, 358], to: [380, 386], color: "#d29922" },
+  { d: "D5", from: [270, 452], to: [380, 396], color: "#d29922" },
+  { d: "D5", from: [680, 385], to: [790, 235], color: "#d29922" },
+
+  { d: "D6", from: [270, 368], to: [380, 455], color: "#f85149" },
+  { d: "D6", from: [270, 464], to: [380, 468], color: "#f85149" },
+  { d: "D6", from: [680, 455], to: [790, 185], color: "#f85149" },
+  { d: "D6", from: [680, 468], to: [790, 448], color: "#f85149" }
+];
+
+// 17 项原子业务完整台账
+const BUSINESSES = [
+  {
+    id: "B01", domain: "D1", domainName: "物品与容器菜单", name: "单物品提示框翻译与热键切换",
+    thread: "主/渲染线程 + 异步",
+    triggers: ["ItemStackMixin.getTooltipLines(RETURN)", "按 N / V / Ctrl+N / Shift+N (END_CLIENT_TICK 边缘脉冲)", "6 引擎独立按键 (Google/Gemini/Groq/Mistral/OpenRouter/Custom)"],
+    flow: [
+      { k: "1. 拦截输入", v: "ItemStack.getTooltipLines 原始 List&lt;Component&gt;" },
+      { k: "2. 状态机判别", v: "handleTooltipStateAndRender 查 ITEM_CACHE/PENDING/REVERTED" },
+      { k: "3. 异步规划", v: "拷贝快照 -&gt; ItemLines.plan(短语库/附魔/折行拼接/{0})" },
+      { k: "4. 补译回填", v: "查 provider@menu 词典 -&gt; 缺失批走 TranslationEngine -&gt; 像素折行" },
+      { k: "5. 渲染输出", v: "写入 ITEM_CACHE/ITEM_LINE_MAP；渲染帧追加名称副标题、EnchantHints、快捷键角标" }
+    ],
+    reads: "defaults/*, user phrasebook/glossary/enchants, dict.json (provider@menu -&gt; provider)",
+    writes: "ITEM_CACHE, ITEM_LINE_MAP, PENDING_ITEMS, FORCE_AI_ITEMS, dict.json, HubScreen(直读展示)",
+    owner: "NPCTranslatorClient (L1077, L2535-3280) [待拆] + ItemLines + EnchantHints + TableNames"
+  },
+  {
+    id: "B02", domain: "D1", domainName: "物品与容器菜单", name: "第三方模组行与通用 UI 提示框补译",
+    thread: "渲染线程 + 异步",
+    triggers: ["GuiGraphicsMixin (setTooltipForNextFrame / setComponentTooltipForNextFrame 3 个重载)", "WidgetTooltipMixin.toCharSequence"],
+    flow: [
+      { k: "1. 后置拦截", v: "ItemStackMixin 之后由 SkyHanni/NEU 或原生组件 Tooltip 触发" },
+      { k: "2. 去重判断", v: "查 PROCESSED_TOOLTIPS (WeakKey)；已翻译物品的未译追加行进 translateExtraLines" },
+      { k: "3. 通用/模组译", v: "纯 UI 提示进 handleGeneralTooltip 或 HudTranslator.modText" },
+      { k: "4. 二阶段输出", v: "替换显示列表并通知 TranslationReport.shown(out)" }
+    ],
+    reads: "PROCESSED_TOOLTIPS, ITEM_LINE_MAP, TRANSLATED_PROVIDER_CACHE, HudTranslator 缓存, dict.json",
+    writes: "MOD_TRANSLATED, EXTRA_PENDING, ITEM_CACHE (附加额外行译文), TranslationReport.shown",
+    owner: "NPCTranslatorClient (L1176-1220, L2506, L3032, L3288) [待拆] + HudTranslator.modText"
+  },
+  {
+    id: "B03", domain: "D1", domainName: "物品与容器菜单", name: "整页容器菜单扫描与进度绘制",
+    thread: "主线程扫描 + 异步批译 + 渲染",
+    triggers: ["按 M 键 (keyTranslatePage)", "打开/翻页 AbstractContainerScreen 后页面签名变化 (tickPageTranslation)", "ScreenEvents.afterExtract 渲染钩子"],
+    flow: [
+      { k: "1. 菜单采样", v: "置 COLLECTING=true 遍历容器全部非空槽位 Tooltip" },
+      { k: "2. 跨槽位去重", v: "所有槽位跑 ItemLines.plan() 汇总唯一缺失模板至 LinkedHashSet" },
+      { k: "3. 菜单上下文批译", v: "挂载 MENU_CONTEXT(currentMenu()) 批量走 ItemLines.translateMissing" },
+      { k: "4. 进度条与失效", v: "更新 pageLinesDone/Total 供 drawPageProgress；完成后清空 ITEM_CACHE 刷新" }
+    ],
+    reads: "AbstractContainerScreen 槽位, MENU_CONTEXT, dict.json, PAGE_EMPTY",
+    writes: "dict.json (provider@menu), ITEM_CACHE (清空触发重渲染), pageLinesDone/pageResult, TextCollector",
+    owner: "NPCTranslatorClient (L157-168, L1292-1337, L1515-1870) [待拆] + ItemLines"
+  },
+  {
+    id: "B04", domain: "D1", domainName: "物品与容器菜单", name: "属性碎片 (Shard) 专译与未知风味采集",
+    thread: "异步任务线程",
+    triggers: ["ItemLines.plan() 内部检测到 Attribute Shard 提示框 (isShard)"],
+    flow: [
+      { k: "1. 特征识别", v: "ShardTooltipTranslator.isShard(lines) 识别碎片条目与 +5 / 0→+5 升级态" },
+      { k: "2. 碎片句式匹配", v: "ShardPhraseMatcher 按 table_shards.json 精确/数值模板匹配" },
+      { k: "3. 未知采样记录", v: "未命中本地表的碎片风味描述写入 shards_missing.jsonl 供补库" }
+    ],
+    reads: "defaults/table_shards.json, defaults/local_rules.json",
+    writes: "ItemLines.Plan 结果数组, config/npcTranslator/shards_missing.jsonl",
+    owner: "ShardTooltipTranslator (92L) + ShardPhraseMatcher (530L) [已独立，结构较清晰]"
+  },
+  {
+    id: "B05", domain: "D2", domainName: "聊天与 NPC", name: "入站聊天与 NPC 对话翻译（含伪命令与事件保真）",
+    thread: "Netty/主线程 + 异步 + client.execute",
+    triggers: ["ClientReceiveMessageEvents.MODIFY_GAME", "CommandInterceptMixin 拦截 /translate_npc, /retranslate_npc, /revert_npc"],
+    flow: [
+      { k: "1. 本地直译试探", v: "translateChatFixed (短语直译) -&gt; storedChatTranslation (词典自动显示)" },
+      { k: "2. 登记交互消息", v: "分配 msgId 存入 ORIGINAL_MESSAGES，附带 [翻译] 按钮或自动触发 handleTranslation" },
+      { k: "3. 分段保事件译", v: "splitByEvents 拆分 ClickEvent/HoverEvent 片段，附 45s npcContext 调异步 AI" },
+      { k: "4. 原位替换栏内行", v: "client.execute 调用 ChatHudAccessor 替换 allMessages + 触发气泡/TTS" }
+    ],
+    reads: "ORIGINAL_MESSAGES, RECENT_NPC_LINES, PhraseBook, dict.json, CHAT_CONTEXT",
+    writes: "ORIGINAL_MESSAGES, RECENT_NPC_LINES, dict.json, ChatComponent (allMessages), ChatBubble, TTS",
+    owner: "NPCTranslatorClient (L322-408, L764-939, L1040-1075, L1338-1514, L2404-2504) [重度滞留]"
+  },
+  {
+    id: "B06", domain: "D2", domainName: "聊天与 NPC", name: "聊天输入框中文反译英文",
+    thread: "UI 渲染线程 + 异步",
+    triggers: ["ChatScreenMixin.onEdited / extractRenderState / removed"],
+    flow: [
+      { k: "1. 输入监听", v: "玩家在 ChatScreen 输入中文并启用输入框翻译开关" },
+      { k: "2. 术语反译提示词", v: "translateChatInputAsync 使用 buildChatInputSystemPrompt(Glossary 术语反查)" },
+      { k: "3. 结果展示", v: "异步返回地道英文译文渲染于聊天框辅助区域，关闭屏幕清理状态" }
+    ],
+    reads: "ChatScreen 输入文本, Glossary.index(), ModConfig.chat",
+    writes: "ChatScreenMixin 本地预览渲染状态",
+    owner: "ChatScreenMixin (136L) + NPCTranslatorClient.translateChatInputAsync (L978) [可轻量化切出]"
+  },
+  {
+    id: "B07", domain: "D2", domainName: "聊天与 NPC", name: "NPC 头顶 3D/HUD 聊天气泡",
+    thread: "主线程 + 渲染线程",
+    triggers: ["入站聊天 ChatBubbleManager.onChatMessage", "翻译完成 onTranslationComplete", "ChatComponentMixin.extractRenderState(TAIL)"],
+    flow: [
+      { k: "1. 识别说话 NPC", v: "解析 [NPC] 名称并在世界实体中匹配对应 NPC 坐标" },
+      { k: "2. 维护气泡堆栈", v: "写入活跃气泡栈（优先展示内存缓存/词典译文，否则先显示原文）" },
+      { k: "3. 译文热更新与绘制", v: "AI 译成后按 msgId 更新气泡文案并延长展示；extractRenderState 投影绘制" }
+    ],
+    reads: "ModConfig.chatBubble, 世界实体位置, TRANSLATION_MEMORY_CACHE, dict.json",
+    writes: "ChatBubbleManager.activeBubbles 内存栈, 屏幕投影渲染层",
+    owner: "chatbubble/{ChatBubble, ChatBubbleManager, ChatBubbleRenderer} [已较独立，仅入口挂在聊天链路]"
+  },
+  {
+    id: "B08", domain: "D2", domainName: "聊天与 NPC", name: "聊天与 NPC 语音播报 (TTS)",
+    thread: "独立守护线程",
+    triggers: ["未自动翻译时按 TtsMode(ALL_CHAT/NPC_ONLY) 于 MODIFY_GAME 触发", "聊天译文完成后播报"],
+    flow: [
+      { k: "1. 语音请求入队", v: "TextToSpeech.speak(text) 判断开关与模式条件" },
+      { k: "2. 引擎路由播放", v: "后台线程按 TtsEngine 选择系统语音或在线 TTS 下载音频播放" }
+    ],
+    reads: "ModConfig.tts, effectiveLanguageCode, 在线 TTS 音频端点",
+    writes: "本地音频设备输出（不阻塞引擎、不经过 TranslationEngine）",
+    owner: "tts/TextToSpeech (238L) [已独立，仅依赖有效语言代码]"
+  },
+  {
+    id: "B09", domain: "D3", domainName: "HUD 与阅读", name: "HUD / 世界标签 / SkyHanni 零阻塞多表面翻译",
+    thread: "渲染线程(O(1)) + 2s 后台定时",
+    triggers: [
+      "HudMixin (计分板行/标题、ActionBar、屏幕 Title/Subtitle、手持物品名)",
+      "TabListMixin & SkyHanniTabMixin / SkyHanniTabWidthMixin",
+      "BossHealthOverlayMixin / ContainerTitleMixin / EntityRendererMixin / TextDisplayMixin",
+      "NPCTranslator-HUD 单线程定时调度器 (每 2 秒)"
+    ],
+    flow: [
+      { k: "1. 帧内本地匹配", v: "渲染线程先跑 HudText / ScopedNames / RuntimeText / PhraseBook / TableNames" },
+      { k: "2. 缓存与词典查询", v: "未命中再查内存缓存与 dict.json；有则立即替换，绝不发起同步网络请求" },
+      { k: "3. 入队与 2s 批译", v: "仍未命中且 aiAllowed() 时入待译队列，NPCTranslator-HUD 每 2 秒汇总调 translateBatch 写入词典与缓存，下一帧生效" }
+    ],
+    reads: "hud_text/scoped_names/runtime_text/phrasebook/table_names.json, dict.json, 内存缓存",
+    writes: "HudTranslator 内存队列与缓存, dict.json (HUD 命名空间)",
+    owner: "HudTranslator (501L) + HudText (484L) + ScopedNames (168L) + RuntimeText (334L) + OrderBookText + PatternRules"
+  },
+  {
+    id: "B10", domain: "D3", domainName: "HUD 与阅读", name: "成书页面文本翻译",
+    thread: "渲染/UI 线程",
+    triggers: ["BookAccessMixin.getPage(RETURN)"],
+    flow: [
+      { k: "1. 全页采集", v: "按位置标签“书本”交由 TextCollector 采集每一页段落" },
+      { k: "2. 交互事件守卫", v: "若页面含 ClickEvent/HoverEvent 则只采不换；否则经 PhraseBook/Glossary 替换显示" }
+    ],
+    reads: "BookAccess 页面 Component, PhraseBook, Glossary",
+    writes: "TextCollector (书本), 页面展示返回值",
+    owner: "BookText (61L) [已高度内聚]"
+  },
+  {
+    id: "B11", domain: "D3", domainName: "HUD 与阅读", name: "组件悬停文本 (HoverEvent) 翻译",
+    thread: "渲染线程",
+    triggers: ["HoverTextMixin.componentHoverEffect"],
+    flow: [
+      { k: "1. 采集悬停段落", v: "提取 show_text 文本并按“悬停提示”交给 TextCollector" },
+      { k: "2. 折行合并与直译", v: "合并断行后走本地规则与短语库/术语表还原格式码返回" }
+    ],
+    reads: "HoverEvent.ShowText 内容, PhraseBook, Glossary, TableNames",
+    writes: "TextCollector (悬停提示), 渲染悬停文本参数",
+    owner: "HoverText (68L) [已高度内聚]"
+  },
+  {
+    id: "B12", domain: "D4", domainName: "翻译核心与调度", name: "译文来源策略与本地规则库引擎",
+    thread: "启动异步加载 + 任意调用线程",
+    triggers: ["initializeServices 启动加载", "reloadData() 切换译文来源", "所有本地匹配器调用"],
+    flow: [
+      { k: "1. 来源模式门禁", v: "TranslationSource 控制仅校对表(TABLE_ONLY) / 含社区语料(TABLE_AND_CORPUS) / 含 AI(WITH_AI)" },
+      { k: "2. 资产加载融合", v: "用户 glossary/phrasebook/enchants 覆盖内置 16 个 defaults JSON + local_rules.json" },
+      { k: "3. 归一化与后修", v: "TranslationUtil.normalize 数字折叠 {0}；GLYPHS PUA 折叠；TermFixes 修正译文残余英文" }
+    ],
+    reads: "16 个 defaults/*.json, 用户 glossary/phrasebook/enchants.json, ModConfig.general.translationSource",
+    writes: "Glossary/PhraseBook/TableNames/EnchantHints/LocalRules 内存索引",
+    owner: "LocalRules + TranslationUtil + Glossary + PhraseBook + PhraseMatcher + TableNames + TermFixes + NPCTranslatorClient.source/corpusAllowed/aiAllowed [策略待拆]"
+  },
+  {
+    id: "B13", domain: "D4", domainName: "翻译核心与调度", name: "持久化词典与菜单命名空间管理",
+    thread: "主线程 / 异步工作线程",
+    triggers: ["TranslationDictionary.load()", "翻译结果落盘 save()", "DISCONNECT 按配置清理", "/translate find|forget|menus|forgetmenu|DeleteDict"],
+    flow: [
+      { k: "1. 分级查表", v: "dictGet(template, provider, menu) 优先查 PROVIDER@menu，未命中回退共享 PROVIDER" },
+      { k: "2. 来源隔离写入", v: "aiAllowed() 管控 AI 译文写入与读取，避免纯本地模式误用 AI 缓存" },
+      { k: "3. 检索清理维护", v: "支持按关键词/菜单名检索或局部遗忘并同步刷新运行时缓存" }
+    ],
+    reads: "config/npcTranslator/dict.json",
+    writes: "config/npcTranslator/dict.json, 清理关联运行时缓存",
+    owner: "TranslationDictionary (157L) + NPCTranslatorClient.dictGet/dictNs (L1124-1136) [门面待合并]"
+  },
+  {
+    id: "B14", domain: "D4", domainName: "翻译核心与调度", name: "TranslationEngine 统一调度与 6 厂商 AI 网关",
+    thread: "调用线程提交 -&gt; 虚拟线程消费者",
+    triggers: ["getTranslatedTextAsync / translateBatchAsync / translateBatch / translateChatInputAsync"],
+    flow: [
+      { k: "1. 捕获上下文", v: "调用前捕获 MENU_CONTEXT 与 CHAT_CONTEXT ThreadLocal 提交给引擎" },
+      { k: "2. 有界调度流控", v: "TranslationEngine 512 FIFO 队列，按固定/自动并发消费；超时固定/线性退避，SSL 错误不重试" },
+      { k: "3. 协议构建与发送", v: "getTranslatedTextRaw 校验 aiAllowed() -&gt; 拼 Glossary 术语进 System Prompt -&gt; 发 6 厂商 HTTP 请求" },
+      { k: "4. 清洗与释放", v: "extractChatContent + stripThink；finally 块清理 ThreadLocal 防复用污染" }
+    ],
+    reads: "ModConfig.api (URL/Key/Model/Concurrency/Backoff), Glossary.index(), TRANSLATION_MEMORY_CACHE",
+    writes: "TRANSLATION_MEMORY_CACHE, 外部 AI HTTP 接口, ModLog.ENGINE (DEBUG/WARN)",
+    owner: "engine/TranslationEngine (526L) [已优秀] + NPCTranslatorClient (L1947-2399 网关实现) [急需拆出]"
+  },
+  {
+    id: "B15", domain: "D5", domainName: "采集与诊断", name: "全量英文原文与完整 Tooltip 样本采集",
+    thread: "采集调用线程 -&gt; Capture/Flush 守护线程",
+    triggers: [
+      "各 Mixin / chat / collectTooltip / collectMenu 触发 TextCollector.record*",
+      "NPCTranslator-TextCapture 异步队列消费 &amp; NPCTranslator-TextFlush 定时刷盘",
+      "/translate collect [reset]"
+    ],
+    flow: [
+      { k: "1. 门禁与过滤", v: "校验 collectEnabled()，剔除纯中文、真实玩家名、随机 ID 并折叠数量词" },
+      { k: "2. 句式与样本记录", v: "逐行 record 至 text.tsv，整块物品提示框快照记录至 tooltips.jsonl" },
+      { k: "3. 守护线程落盘", v: "后台线程去重聚合并定期刷写磁盘，命令支持随时汇总统计与清空重置" }
+    ],
+    reads: "各类拦截到的原文文本与当前菜单名, COLLECTING 防重入标志",
+    writes: "config/npcTranslator/text.tsv, config/npcTranslator/tooltips.jsonl",
+    owner: "TextCollector (441L) + TextCollectorPatterns + NPCTranslatorClient.collectTooltip/collectMenu [桥接待收口]"
+  },
+  {
+    id: "B16", domain: "D5", domainName: "采集与诊断", name: "翻译覆盖率统计、反馈报告与调试日志",
+    thread: "异步记录线程 / 主线程命令",
+    triggers: ["翻译结果命中/未命中调用 Coverage.record", "按 F8 或 /translate report [note]", "/translate coverage [reset]", "/translate debug"],
+    flow: [
+      { k: "1. 覆盖率追踪", v: "Coverage 统计已翻译 vs 未覆盖模板，由 NPCTranslator-Coverage 线程写 missing.tsv" },
+      { k: "2. 现场快照反馈", v: "TranslationReport 配对最近悬停物品的 original 与 shown 写入 reports.txt" },
+      { k: "3. 模组统一日志", v: "ModLog 按 10 个模块前缀写 SLF4J；/translate debug 开关开启后去重输出 [Debug] 至 latest.log" }
+    ],
+    reads: "最近一次悬停物品 Tooltip 原文与译后结果, ModLog.isDebugMode()",
+    writes: "config/npcTranslator/missing.tsv, config/npcTranslator/reports.txt, logs/latest.log &amp; logs/debug.log",
+    owner: "Coverage (98L) + TranslationReport (92L) + log/ModLog (122L) [高度内聚]"
+  },
+  {
+    id: "B17", domain: "D6", domainName: "配置与生命周期", name: "分区配置、路径迁移、UI 引导与更新检查",
+    thread: "主线程生命周期 / 异步 HTTP",
+    triggers: [
+      "Fabric onInitializeClient / CLIENT_STOPPING",
+      "ClientPlayConnectionEvents.JOIN / DISCONNECT",
+      "Z 键 / /translate / /translate setkey / ModMenuIntegration"
+    ],
+    flow: [
+      { k: "1. 路径与配置升级", v: "ModPaths 迁移散落文件至 config/npcTranslator/；LegacyConfigMigrator 升级扁平 config.json 为 7 分区" },
+      { k: "2. 进服提醒引导", v: "JOIN 时 UpdateChecker 查 GitHub Release；首次游玩弹出 WelcomeScreen" },
+      { k: "3. 配置编辑重载", v: "ModConfigScreen (YACL) 修改后写回并触发 reloadConfig/reloadData/engine.configure" },
+      { k: "4. 断线与关闭清理", v: "DISCONNECT 取消引擎任务并清理运行时缓存（按需清词典）；CLIENT_STOPPING 关闭引擎" }
+    ],
+    reads: "config/npcTranslator/config.json, GitHub Release API",
+    writes: "config/npcTranslator/config.json, 迁移旧版根目录文件, 取消/关闭 TranslationEngine",
+    owner: "config/* (ModConfig/7分区/ModPaths/Migrator/ModConfigScreen) + UpdateChecker + gui/* + NPCTranslatorClient [入口保留]"
+  }
+];
+
+// 3. 触发器矩阵数据
+const TRIGGERS = [
+  // Mixins (18)
+  { cat: "18 Mixin 拦截点", src: "ItemStackMixin.getTooltipLines (RETURN)", thread: "主/渲染线程", cond: "悬停或整页采样读取物品 Tooltip 时；依据 COLLECTING 区分仅采集或进入翻译状态机", biz: ["B01", "B03", "B15"] },
+  { cat: "18 Mixin 拦截点", src: "GuiGraphicsMixin (setTooltipForNextFrame x2, setComponentTooltipForNextFrame)", thread: "渲染线程", cond: "在物品钩子之后截获其他模组追加行或纯 UI Tooltip，并通知报告器", biz: ["B02", "B16"] },
+  { cat: "18 Mixin 拦截点", src: "WidgetTooltipMixin.toCharSequence", thread: "渲染线程", cond: "原版按钮/滑块等 Widget Tooltip 转文本时委托 HudTranslator.modText", biz: ["B02", "B09"] },
+  { cat: "18 Mixin 拦截点", src: "CommandInterceptMixin (sendCommand / sendUnattendedCommand)", thread: "客户端线程", cond: "拦截本地伪命令 /translate_npc、/retranslate_npc、/revert_npc、/translate setkey 并 cancel()", biz: ["B05", "B17"] },
+  { cat: "18 Mixin 拦截点", src: "ChatScreenMixin (onEdited / extractRenderState / removed)", thread: "UI 渲染线程", cond: "聊天输入编辑与渲染时预览中→英反译结果", biz: ["B06"] },
+  { cat: "18 Mixin 拦截点", src: "ChatComponentMixin.extractRenderState (TAIL, require=0)", thread: "渲染线程", cond: "绘制聊天栏后叠加绘制 NPC 头顶聊天气泡", biz: ["B07"] },
+  { cat: "18 Mixin 拦截点", src: "ChatHudAccessor (@Accessor/@Invoker)", thread: "主线程 (client.execute)", cond: "暴露 allMessages/trimmedMessages 供聊天译后原位替换", biz: ["B05"] },
+  { cat: "18 Mixin 拦截点", src: "HudMixin (8 处 Inject/Redirect)", thread: "渲染/主线程", cond: "拦截记分板侧栏、Title、Subtitle、ActionBar、手持物品名", biz: ["B09", "B15"] },
+  { cat: "18 Mixin 拦截点", src: "TabListMixin (setHeader/Footer, getNameForDisplay, extractRenderState)", thread: "渲染/主线程", cond: "拦截玩家列表头尾与成员展示名称，同时采集与零阻塞翻译", biz: ["B09", "B15"] },
+  { cat: "18 Mixin 拦截点", src: "SkyHanniTabMixin / SkyHanniTabWidthMixin (remap=false)", thread: "渲染线程", cond: "兼容 SkyHanni 紧凑 Tab 渲染与译后列宽重算", biz: ["B09"] },
+  { cat: "18 Mixin 拦截点", src: "BossEventMixin (<init> / setName, require=0)", thread: "主线程", cond: "Boss 血条生成或更新名字时记录原文采集", biz: ["B15"] },
+  { cat: "18 Mixin 拦截点", src: "BossHealthOverlayMixin.extractRenderState", thread: "渲染线程", cond: "重定向 Boss 血条渲染名称为 HudTranslator.bossBar", biz: ["B09"] },
+  { cat: "18 Mixin 拦截点", src: "ContainerTitleMixin.extractLabels", thread: "渲染线程", cond: "重定向箱子/菜单标题字段读取为 HudTranslator.containerTitle", biz: ["B09"] },
+  { cat: "18 Mixin 拦截点", src: "EntityRendererMixin.extractNameTags", thread: "渲染线程", cond: "拦截实体头顶名称标签为 HudTranslator.worldText", biz: ["B09"] },
+  { cat: "18 Mixin 拦截点", src: "TextDisplayMixin.cacheDisplay (require=0)", thread: "渲染线程", cond: "拦截全息 TextDisplay 文本缓存并调用 worldText", biz: ["B09"] },
+  { cat: "18 Mixin 拦截点", src: "BookAccessMixin.getPage (RETURN, require=0)", thread: "UI 渲染线程", cond: "翻开书本读取页面时走 BookText.page 本地翻译与采集", biz: ["B10", "B15"] },
+  { cat: "18 Mixin 拦截点", src: "HoverTextMixin.componentHoverEffect", thread: "渲染线程", cond: "悬停于聊天组件 show_text 时走 HoverText.text 本地翻译与采集", biz: ["B11", "B15"] },
+
+  // Fabric 事件 (6)
+  { cat: "6 Fabric 事件", src: "ClientModInitializer.onInitializeClient", thread: "Client 初始化线程", cond: "启动时迁移路径、加载词典/配置/规则/短语库、启动 HUD 与 TTS 服务", biz: ["B12", "B13", "B17"] },
+  { cat: "6 Fabric 事件", src: "ClientReceiveMessageEvents.MODIFY_GAME", thread: "Client 主线程", cond: "收到任意非 ActionBar 聊天消息时采集、固定直译、自动翻译、气泡、TTS 与追加按钮", biz: ["B05", "B07", "B08", "B15"] },
+  { cat: "6 Fabric 事件", src: "ClientTickEvents.END_CLIENT_TICK", thread: "Client 主线程", cond: "每 Tick 采样 9 个按键脉冲、清 TOGGLED_THIS_TICK、驱动 tickPageTranslation 与 Z 键开设置", biz: ["B01", "B03", "B17"] },
+  { cat: "6 Fabric 事件", src: "ScreenEvents.AFTER_INIT + ScreenEvents.afterExtract", thread: "UI 渲染线程", cond: "在 AbstractContainerScreen 绘制整页翻译进度条 drawPageProgress", biz: ["B03"] },
+  { cat: "6 Fabric 事件", src: "ClientPlayConnectionEvents.JOIN / DISCONNECT", thread: "Client 主线程", cond: "进服检查更新并弹欢迎页；断线取消引擎任务、清理物品缓存与按需清词典", biz: ["B01", "B13", "B14", "B17"] },
+  { cat: "6 Fabric 事件", src: "ClientLifecycleEvents.CLIENT_STOPPING", thread: "Client 主线程", cond: "游戏退出时优雅关闭 TranslationEngine 线程池", biz: ["B14", "B17"] },
+
+  // 快捷键 (Hotkeys)
+  { cat: "快捷键与 GUI", src: "keyTranslateCustom (默认 N) + Ctrl/Shift 组合", thread: "END_CLIENT_TICK -&gt; Tooltip", cond: "单按切换物品翻译/还原原文；Ctrl/Shift+N 抹除词典强制重走 AI", biz: ["B01"] },
+  { cat: "快捷键与 GUI", src: "keyRevertTranslation (默认 V)", thread: "END_CLIENT_TICK -&gt; Tooltip", cond: "一键还原当前悬停物品为英文原文", biz: ["B01"] },
+  { cat: "快捷键与 GUI", src: "keyTranslateGoogle / Gemini / Groq / Mistral / OpenRouter", thread: "END_CLIENT_TICK -&gt; Tooltip", cond: "独立按键按指定引擎翻译悬停物品（默认未绑定/按配置启用）", biz: ["B01"] },
+  { cat: "快捷键与 GUI", src: "keyTranslatePage (默认 M)", thread: "END_CLIENT_TICK", cond: "在容器界面内触发/取消整页批量扫描翻译", biz: ["B03"] },
+  { cat: "快捷键与 GUI", src: "keyReport (默认 F8)", thread: "END_CLIENT_TICK", cond: "将最近一次悬停物品原文与显示结果写入 reports.txt", biz: ["B16"] },
+  { cat: "快捷键与 GUI", src: "menuKey (默认 Z) &amp; ModMenuIntegration", thread: "Client 主线程", cond: "打开 YACL 设置屏 ModConfigScreen，保存时触发 reloadConfig/reloadData", biz: ["B12", "B17"] },
+
+  // 命令与伪命令
+  { cat: "15 命令与伪命令", src: "/translate (无参数)", thread: "Client 主线程", cond: "打开模组 YACL 设置界面", biz: ["B17"] },
+  { cat: "15 命令与伪命令", src: "/translate find &lt;keyword&gt;", thread: "Client 主线程", cond: "检索 dict.json 内匹配的译文（含所在菜单标签）", biz: ["B13"] },
+  { cat: "15 命令与伪命令", src: "/translate forget / menus / forgetmenu / DeleteDict", thread: "Client 主线程", cond: "列出按菜单隔离的条目或清除指定/全部缓存译文", biz: ["B01", "B13"] },
+  { cat: "15 命令与伪命令", src: "/translate collect [reset]", thread: "Client 主线程", cond: "刷盘 text.tsv 并打印分类统计，或清空重新采集", biz: ["B15"] },
+  { cat: "15 命令与伪命令", src: "/translate coverage [reset]", thread: "Client 主线程", cond: "保存 missing.tsv 并输出覆盖率百分比与示例未覆盖行", biz: ["B16"] },
+  { cat: "15 命令与伪命令", src: "/translate report [note]", thread: "Client 主线程", cond: "写入翻译问题反馈文件 reports.txt", biz: ["B16"] },
+  { cat: "15 命令与伪命令", src: "/translate debug", thread: "Client 主线程", cond: "开关 ModLog [Debug] 诊断日志（去重输出到 logs/latest.log）", biz: ["B16"] },
+  { cat: "15 命令与伪命令", src: "伪命令 /translate_npc | /retranslate_npc | /revert_npc &lt;id&gt;", thread: "CommandInterceptMixin", cond: "点击聊天按钮后拦截执行单条聊天翻译、强刷重译或还原原文", biz: ["B05"] },
+  { cat: "15 命令与伪命令", src: "伪命令 /translate setkey &lt;key&gt;", thread: "CommandInterceptMixin", cond: "快捷写入自定义 API Key 并保存配置", biz: ["B17"] },
+
+  // 后台线程与定时器
+  { cat: "7 后台线程与定时器", src: "TranslationEngine 虚拟线程 (translation-task-*)", thread: "Virtual Threads", cond: "消费有界 FIFO 队列（容量 512）中的所有联网 AI 翻译任务", biz: ["B01", "B03", "B05", "B06", "B09", "B14"] },
+  { cat: "7 后台线程与定时器", src: "NPCTranslator-HUD (ScheduledExecutor)", thread: "Daemon Scheduled", cond: "每 2 秒触发一次，将 HUD/Tab/世界标签队列汇总为批译任务", biz: ["B09"] },
+  { cat: "7 后台线程与定时器", src: "NPCTranslator-TextCapture &amp; NPCTranslator-TextFlush", thread: "Daemon Threads", cond: "异步接收文本采集事件并每 15 秒/退出前刷写 text.tsv 与 tooltips.jsonl", biz: ["B15"] },
+  { cat: "7 后台线程与定时器", src: "NPCTranslator-Coverage", thread: "Worker Thread", cond: "异步将去重后的覆盖/缺失记录写入 missing.tsv", biz: ["B16"] },
+  { cat: "7 后台线程与定时器", src: "PhraseBook.loadAsync() 后台线程", thread: "Worker Thread", cond: "异步加载并合并内置 3.7MB 短语库与用户短语库", biz: ["B12"] },
+  { cat: "7 后台线程与定时器", src: "TextToSpeech 后台工作线程", thread: "Daemon Thread", cond: "顺序消费语音队列，执行本地 TTS 或下载在线 TTS 音频播放", biz: ["B08"] },
+  { cat: "7 后台线程与定时器", src: "UpdateChecker &amp; triggerTranslation CompletableFuture", thread: "ForkJoinPool / Thread", cond: "异步执行单物品流水线与进服 GitHub Release 检查", biz: ["B01", "B17"] }
+];
+
+// 4. 数据资产台账数据
+const DATA_TABS = [
+  { id: "bundled", label: "随包只读资产 (16 JSON)" },
+  { id: "local", label: "本地配置与产出文件 (10)" },
+  { id: "memory", label: "内存共享状态与耦合点" },
+  { id: "network", label: "外部网络出口" }
+];
+
+const BUNDLED_ASSETS = [
+  { file: "table_lines.json", size: "6.47 MB", loader: "PhraseBook / 语料表", desc: "人工校对 + 社区语料行级模板（含 TABLE_ONLY / TABLE_AND_CORPUS 区分）", biz: ["B01", "B05", "B09", "B12"] },
+  { file: "npc_translator_phrasebook.json", size: "3.71 MB", loader: "PhraseBook", desc: "固定句式短语模板（printf 占位符 %s / %1$s，受 corpusAllowed 开关控制）", biz: ["B01", "B05", "B09", "B10", "B11", "B12"] },
+  { file: "table_shards.json", size: "1.34 MB", loader: "ShardTooltipTranslator", desc: "Bazaar 属性碎片与升级效果专用模板表", biz: ["B04"] },
+  { file: "table_names.json", size: "681 KB", loader: "TableNames", desc: "人工校对物品、宠物、生物、区域、重铸、附魔及社区别称", biz: ["B01", "B09", "B12"] },
+  { file: "runtime_text.json", size: "500 KB", loader: "RuntimeText", desc: "动态事件文案、菜单路线及动态附魔名称规则", biz: ["B01", "B09", "B12"] },
+  { file: "npc_translator_glossary.json", size: "340 KB", loader: "Glossary", desc: "随包基础术语表（进 AI System Prompt 与本地名称替换）", biz: ["B06", "B10", "B11", "B12", "B14"] },
+  { file: "vanilla_names.json", size: "68 KB", loader: "TableNames", desc: "原版 MC 物品与实体中文名称对照", biz: ["B01", "B09"] },
+  { file: "hud_text.json", size: "54 KB", loader: "HudText", desc: "计分板、Tab 统计项、Boss 血条专属规则表", biz: ["B09"] },
+  { file: "npc_translator_enchants.json", size: "35 KB", loader: "EnchantHints", desc: "附魔中文名、功能副标题简述与别名", biz: ["B01"] },
+  { file: "scoped_names.json", size: "19 KB", loader: "ScopedNames", desc: "容器标题、博物馆、世界标签场景限定词库（防误译玩家名）", biz: ["B09"] },
+  { file: "faction_rabbit_names.json", size: "18 KB", loader: "FactionRabbitNames", desc: "派系与 Hoppity 兔子名称专项表", biz: ["B01"] },
+  { file: "not_reforged.json", size: "9 KB", loader: "TableNames", desc: "不应按前置重铸拆分的专有物品名白名单", biz: ["B01", "B12"] },
+  { file: "context_text.json", size: "6 KB", loader: "ContextText", desc: "NPC 对话与解锁前置条件（Requirement）规则", biz: ["B05", "B12"] },
+  { file: "npc_translator_fixes.json", size: "4.5 KB", loader: "TermFixes", desc: "人工术语覆盖与译后残留英文词自动修复规则", biz: ["B01", "B12"] },
+  { file: "local_rules.json", size: "3.5 KB", loader: "LocalRules", desc: "默认 Prompt、31 项 PUA 图标映射、中文断行标点、物品分类与 Bazaar 规则", biz: ["B01", "B12", "B14"] },
+  { file: "filter_menu_text.json", size: "3.1 KB", loader: "FilterMenuText", desc: "筛选类菜单专用行局部覆盖与译文", biz: ["B01"] }
+];
+
+const LOCAL_FILES = [
+  { path: "config/npcTranslator/config.json", mode: "读写", owner: "ModConfig / LegacyConfigMigrator", desc: "7 分区用户配置（含 API Key），支持从旧扁平格式与根目录 npc_translator.json 自动迁移", biz: ["B17"] },
+  { path: "config/npcTranslator/dict.json", mode: "读写", owner: "TranslationDictionary", desc: "AI 译文持久化缓存，按 PROVIDER 或 PROVIDER@Menu 命名空间隔离保存", biz: ["B01", "B03", "B05", "B09", "B13"] },
+  { path: "config/npcTranslator/glossary.json", mode: "读(自动建空模板)", owner: "Glossary", desc: "用户自定义术语表，修改后无需重启游戏自动热重载且优先级高于内置表", biz: ["B06", "B12", "B14"] },
+  { path: "config/npcTranslator/phrasebook.json", mode: "只读", owner: "PhraseBook", desc: "用户自定义固定句式短语表，与随包表合并且排序优先", biz: ["B01", "B05", "B09", "B12"] },
+  { path: "config/npcTranslator/enchants.json", mode: "只读", owner: "EnchantHints", desc: "用户自定义附魔说明覆盖表", biz: ["B01"] },
+  { path: "config/npcTranslator/text.tsv", mode: "读写(追加)", owner: "TextCollector", desc: "采集到的英文原文 TSV（类别、位置、原文、状态），支持 /translate collect [reset]", biz: ["B03", "B05", "B09", "B15"] },
+  { path: "config/npcTranslator/tooltips.jsonl", mode: "读写(追加)", owner: "TextCollector", desc: "完整物品提示框上下文样本（JSONL），用于维护者分析上下文与折行", biz: ["B01", "B15"] },
+  { path: "config/npcTranslator/missing.tsv", mode: "读写(追加)", owner: "Coverage", desc: "未覆盖文本记录（位置、英文模板），供 /translate coverage 统计与补库", biz: ["B16"] },
+  { path: "config/npcTranslator/reports.txt", mode: "只写(追加)", owner: "TranslationReport", desc: "F8 或 /translate report 输出的最近悬停物品「原文 vs 显示」对照快照", biz: ["B02", "B16"] },
+  { path: "config/npcTranslator/shards_missing.jsonl", mode: "读写(追加)", owner: "ShardTooltipTranslator", desc: "本地未命中 table_shards.json 的未知碎片风味文本记录", biz: ["B04"] }
+];
+
+const MEMORY_STATES = [
+  { name: "ITEM_CACHE / ITEM_LINE_MAP", type: "ConcurrentHashMap", readers: "B01, B02, HubScreen", writers: "B01 (triggerTranslation), B03 (整页刷新清空), B13 (DeleteDict 清空), B17 (断线清空)", risk: "高耦合热点：4 个业务 + 外部 GUI 直接访问，必须收口为 TooltipCacheStore" },
+  { name: "PENDING_ITEMS / ACTIVE_TRANSLATED / REVERTED / FORCE_AI", type: "ConcurrentHashSet", readers: "B01, B02", writers: "B01, B17 (DISCONNECT)", risk: "状态机核心字段，适合封装进 TooltipStateStore 聚合" },
+  { name: "PROCESSED_TOOLTIPS / MOD_TRANSLATED / EXTRA_PENDING", type: "WeakMap / ConcurrentSet", readers: "B02", writers: "B01, B02", risk: "仅归属物品提示框渲染后处理上下文" },
+  { name: "ORIGINAL_MESSAGES / MESSAGE_ID_TO_BASE64 / RECENT_NPC_LINES", type: "Map / ArrayDeque", readers: "B05, B07", writers: "B05", risk: "完全属于聊天与 NPC 对话上下文，可无痛迁入 ChatContext" },
+  { name: "MENU_CONTEXT / CHAT_CONTEXT (ThreadLocal&lt;String&gt;)", type: "ThreadLocal", readers: "B01, B03, B05, B14, ItemLines", writers: "B01/B03/B05/B14 (跨线程捕获与 finally remove)", risk: "隐式全局通道！DDD 重构建议改为显式 TranslationContext 值对象传参" },
+  { name: "COLLECTING (ThreadLocal&lt;Boolean&gt;)", type: "ThreadLocal", readers: "ItemStackMixin (B01)", writers: "B03 (collectMenu), B15 (collectTooltip)", risk: "跨业务防重入开关，应显式化为 TooltipReadScope" },
+  { name: "HudTranslator 缓存与待译队列", type: "ConcurrentMap + Queue", readers: "B09 (渲染线程)", writers: "B09 (2s 后台批译), B13/B17 (clearCache)", risk: "边界已较清晰，仅需暴露 clearCache 响应词典清理事件" }
+];
+
+const NETWORK_OUT = [
+  { target: "6 AI/翻译服务商 (Google / Gemini / Groq / Mistral / OpenRouter / Custom)", trigger: "B01, B03, B05, B06, B09 -&gt; B14", control: "受 TranslationSource.WITH_AI 与 TranslationEngine 512 FIFO 队列严格流控", owner: "NPCTranslatorClient.getTranslatedTextRaw (L1990) [待抽为 AiTranslationGateway]" },
+  { target: "GitHub Releases API", trigger: "B17 (进服 JOIN 事件)", control: "独立 6s 超时 HttpClient（不经过 TranslationEngine，可设置关闭）", owner: "UpdateChecker (101L)" },
+  { target: "在线 TTS 音频接口", trigger: "B08 (TextToSpeech 在线模式)", control: "独立后台下载线程（不经过 TranslationEngine）", owner: "tts/TextToSpeech (238L)" }
+];
+
+// ========== 渲染函数 ==========
+let activeDomainFilter = "all";
+let activeThreadFilter = "all";
+let activeTriggerCat = "all";
+let activeDataTab = "bundled";
+
+function renderPanoramaControls() {
+  document.getElementById("domainHighlightBar").innerHTML = DOMAINS.map(d =>
+    `<button class="btn ${d.id === activeDomainFilter ? "active" : ""}" onclick="highlightPanorama('${d.id}')">${d.name}</button>`
+  ).join("");
+}
+
+function renderSvgEdges() {
+  const g = document.getElementById("svgEdges");
+  g.innerHTML = SVG_EDGES.map(e => {
+    const x1 = e.from[0], y1 = e.from[1], x2 = e.to[0], y2 = e.to[1];
+    const cx = (x1 + x2) / 2;
+    return `<path class="svg-edge" data-domain="${e.d}" d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="${e.color}" stroke-width="1.6" stroke-opacity="0.45" marker-end="url(#arr)"/>`;
+  }).join("");
+}
+
+function highlightPanorama(domainId) {
+  activeDomainFilter = domainId;
+  renderPanoramaControls();
+  document.querySelectorAll("#panoramaSvg .svg-edge").forEach(p => {
+    const match = domainId === "all" || p.dataset.domain === domainId;
+    p.setAttribute("stroke-opacity", domainId === "all" ? "0.45" : (match ? "0.95" : "0.08"));
+    p.setAttribute("stroke-width", domainId === "all" ? "1.6" : (match ? "2.6" : "1"));
+  });
+  document.querySelectorAll("#panoramaSvg .svg-node").forEach(n => {
+    const doms = (n.dataset.domains || "").split(",");
+    const match = domainId === "all" || doms.includes(domainId);
+    n.style.opacity = match ? "1" : "0.22";
+  });
+  renderBusinesses();
+}
+
+function filterDomainAndJump(domainId) {
+  highlightPanorama(domainId);
+  document.getElementById("businesses").scrollIntoView({ behavior: "smooth" });
+}
+
+function renderBusinesses() {
+  document.getElementById("bizDomainFilters").innerHTML = DOMAINS.map(d =>
+    `<button class="btn ${d.id === activeDomainFilter ? "active" : ""}" onclick="highlightPanorama('${d.id}')">${d.name}</button>`
+  ).join("");
+
+  const threads = [
+    { id: "all", label: "全部线程模型" },
+    { id: "主/渲染", label: "含主/渲染线程" },
+    { id: "异步", label: "含异步/虚拟线程" },
+    { id: "后台", label: "守护/定时线程" }
+  ];
+  document.getElementById("bizThreadFilters").innerHTML = `<span style="font-size:12px;color:var(--text-muted);font-weight:700;">线程模型筛选：</span>` +
+    threads.map(t => `<button class="btn ${t.id === activeThreadFilter ? "active" : ""}" onclick="activeThreadFilter='${t.id}';renderBusinesses();">${t.label}</button>`).join("");
+
+  const q = (document.getElementById("bizSearch").value || "").trim().toLowerCase();
+  const list = BUSINESSES.filter(b => {
+    if (activeDomainFilter !== "all" && b.domain !== activeDomainFilter) return false;
+    if (activeThreadFilter === "主/渲染" && !(b.thread.includes("主") || b.thread.includes("渲染") || b.thread.includes("UI"))) return false;
+    if (activeThreadFilter === "异步" && !(b.thread.includes("异步") || b.thread.includes("虚拟"))) return false;
+    if (activeThreadFilter === "后台" && !(b.thread.includes("守护") || b.thread.includes("定时") || b.thread.includes("后台"))) return false;
+    if (!q) return true;
+    const blob = [b.id, b.domainName, b.name, b.thread, b.triggers.join(" "), b.flow.map(x => x.k + x.v).join(" "), b.reads, b.writes, b.owner].join(" ").toLowerCase();
+    return blob.includes(q);
+  });
+
+  document.getElementById("bizContainer").innerHTML = list.length ? list.map(b => `
+    <div class="biz-card" id="biz-${b.id}" data-domain="${b.domain}">
+      <div class="biz-head">
+        <div class="biz-title">
+          <span class="biz-id">${b.id}</span>
+          <span>${b.name}</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <span class="badge blue">${b.domain} · ${b.domainName}</span>
+          <span class="badge purple">${b.thread}</span>
+        </div>
+      </div>
+
+      <div style="margin-top:8px;font-size:12.5px;">
+        <strong style="color:var(--orange);">触发器：</strong>
+        ${b.triggers.map(t => `<code>${t}</code>`).join(" · ")}
+      </div>
+
+      <div class="flow-strip">
+        ${b.flow.map((st, idx) => `
+          <div class="flow-step">
+            <div class="step-k">${st.k}</div>
+            <div class="step-v">${st.v}</div>
+          </div>
+          ${idx < b.flow.length - 1 ? '<div class="flow-arrow">→</div>' : ''}
+        `).join("")}
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-box"><div class="lbl">读取数据源 (Read)</div><div class="mono" style="border:none;padding:0;background:transparent;">${b.reads}</div></div>
+        <div class="meta-box"><div class="lbl">写入 / 状态副作用 (Write)</div><div class="mono" style="border:none;padding:0;background:transparent;">${b.writes}</div></div>
+        <div class="meta-box"><div class="lbl">当前代码落点 (迁移状态)</div><div>${b.owner}</div></div>
+      </div>
+    </div>
+  `).join("") : `<div class="card" style="text-align:center;color:var(--text-muted);">未匹配到符合条件的业务项</div>`;
+}
+
+function jumpToBiz(id) {
+  activeDomainFilter = "all";
+  activeThreadFilter = "all";
+  document.getElementById("bizSearch").value = "";
+  renderPanoramaControls();
+  renderBusinesses();
+  const el = document.getElementById("biz-" + id);
+  if (el) {
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("highlight");
+    setTimeout(() => el.classList.remove("highlight"), 2200);
+  }
+}
+
+function renderTriggers() {
+  const cats = ["all", ...new Set(TRIGGERS.map(t => t.cat))];
+  document.getElementById("triggerTabs").innerHTML = cats.map(c =>
+    `<button class="btn ${c === activeTriggerCat ? "active" : ""}" onclick="activeTriggerCat='${c}';renderTriggers();">${c === "all" ? "全部触发器 (" + TRIGGERS.length + ")" : c}</button>`
+  ).join("");
+
+  const rows = activeTriggerCat === "all" ? TRIGGERS : TRIGGERS.filter(t => t.cat === activeTriggerCat);
+  document.getElementById("triggerBody").innerHTML = rows.map(t => `
+    <tr>
+      <td><span class="badge orange">${t.cat}</span></td>
+      <td class="mono" style="font-size:11.5px;">${t.src}</td>
+      <td><span class="badge purple">${t.thread}</span></td>
+      <td>${t.cond}</td>
+      <td>${t.biz.map(b => `<a class="badge blue jump" onclick="jumpToBiz('${b}')">${b}</a>`).join(" ")}</td>
+    </tr>
+  `).join("");
+}
+
+function renderDataTabs() {
+  document.getElementById("dataTabs").innerHTML = DATA_TABS.map(t =>
+    `<button class="btn ${t.id === activeDataTab ? "active" : ""}" onclick="activeDataTab='${t.id}';renderDataTabs();">${t.label}</button>`
+  ).join("");
+
+  const view = document.getElementById("dataView");
+  if (activeDataTab === "bundled") {
+    view.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>随包文件名 (defaults/)</th><th>大小</th><th>加载类</th><th>数据内容</th><th>消费业务</th></tr></thead>
+      <tbody>${BUNDLED_ASSETS.map(a => `
+        <tr>
+          <td class="mono"><strong>${a.file}</strong></td>
+          <td class="mono">${a.size}</td>
+          <td class="mono" style="font-size:11.5px;">${a.loader}</td>
+          <td>${a.desc}</td>
+          <td>${a.biz.map(b => `<a class="badge blue jump" onclick="jumpToBiz('${b}')">${b}</a>`).join(" ")}</td>
+        </tr>`).join("")}
+      </tbody></table></div>`;
+  } else if (activeDataTab === "local") {
+    view.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>本地文件路径 (ModPaths)</th><th>读写</th><th>主责类</th><th>用途与生命周期</th><th>关联业务</th></tr></thead>
+      <tbody>${LOCAL_FILES.map(f => `
+        <tr>
+          <td class="mono"><strong>${f.path}</strong></td>
+          <td><span class="badge ${f.mode.includes("写") ? "orange" : "green"}">${f.mode}</span></td>
+          <td class="mono" style="font-size:11.5px;">${f.owner}</td>
+          <td>${f.desc}</td>
+          <td>${f.biz.map(b => `<a class="badge blue jump" onclick="jumpToBiz('${b}')">${b}</a>`).join(" ")}</td>
+        </tr>`).join("")}
+      </tbody></table></div>`;
+  } else if (activeDataTab === "memory") {
+    view.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>内存状态 / ThreadLocal</th><th>数据结构</th><th>读取方</th><th>写入 / 清理方</th><th>重构耦合风险提示</th></tr></thead>
+      <tbody>${MEMORY_STATES.map(m => `
+        <tr>
+          <td class="mono"><strong>${m.name}</strong></td>
+          <td class="mono" style="font-size:11.5px;">${m.type}</td>
+          <td>${m.readers}</td>
+          <td>${m.writers}</td>
+          <td style="color:var(--orange);">${m.risk}</td>
+        </tr>`).join("")}
+      </tbody></table></div>`;
+  } else {
+    view.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>外部接口目标</th><th>触发来源</th><th>流控与准入约束</th><th>当前实现归属</th></tr></thead>
+      <tbody>${NETWORK_OUT.map(n => `
+        <tr>
+          <td><strong>${n.target}</strong></td>
+          <td>${n.trigger}</td>
+          <td>${n.control}</td>
+          <td class="mono" style="font-size:11.5px;">${n.owner}</td>
+        </tr>`).join("")}
+      </tbody></table></div>`;
+  }
+}
+
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const html = document.documentElement;
+  html.setAttribute("data-theme", html.getAttribute("data-theme") === "dark" ? "light" : "dark");
+});
+document.getElementById("bizSearch").addEventListener("input", renderBusinesses);
+
+const navAnchors = document.querySelectorAll(".nav-links a");
+window.addEventListener("scroll", () => {
+  const y = window.scrollY + 80;
+  let current = "panorama";
+  document.querySelectorAll("main section").forEach(sec => {
+    if (sec.offsetTop <= y) current = sec.id;
+  });
+  navAnchors.forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + current));
+}, { passive: true });
+
+renderSvgEdges();
+renderPanoramaControls();
+renderBusinesses();
+renderTriggers();
+renderDataTabs();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 package com.npctranslator.config.section;
 
-import com.npctranslator.LocalRules;
+import com.npctranslator.service.lexicon.LocalRules;
 import com.npctranslator.config.enums.ApiPreset;
 import com.npctranslator.config.enums.GeminiModel;
 import com.npctranslator.config.enums.GroqModel;
@@ -57,7 +57,14 @@ public class ApiConfig {
 
     /** 校验并归一化 API、服务商与全局并发调度参数。 */
     public void validate() {
-        // 中文增强版：仅使用国内能直连的自定义（OpenAI 兼容）接口；保留字段用于兼容旧版反序列化
+        enforceChineseEditionProviders();
+        normalizeCustomEndpointFields();
+        normalizeLegacyProviderFields();
+        clampEngineSchedulingFields();
+    }
+
+    /** 中文增强版：仅使用国内能直连的自定义（OpenAI 兼容）接口；保留字段用于兼容旧版反序列化。 */
+    private void enforceChineseEditionProviders() {
         chatProvider = TranslationProvider.CUSTOM;
         autoItemProvider = TranslationProvider.CUSTOM;
         enableGoogleItem = false;
@@ -67,14 +74,18 @@ public class ApiConfig {
         enableOpenRouterItem = false;
         autoFallbackOnLimit = false;
         enableCustomItem = true;
+    }
 
+    private void normalizeCustomEndpointFields() {
         if (preset == null) preset = ApiPreset.CUSTOM;
         if (baseUrl == null) baseUrl = "";
         if (apiKey == null) apiKey = "";
         if (model == null) model = "";
         if (customPrompt == null) customPrompt = LocalRules.DEFAULT_CUSTOM_PROMPT;
         if (timeoutSeconds < 5) timeoutSeconds = 60;
+    }
 
+    private void normalizeLegacyProviderFields() {
         if (groqApiKey == null) groqApiKey = "";
         if (geminiApiKey == null) geminiApiKey = "";
         if (mistralApiKey == null) mistralApiKey = "";
@@ -83,7 +94,9 @@ public class ApiConfig {
         if (geminiModel == null) geminiModel = GeminiModel.GEMINI_2_5_FLASH;
         if (mistralModel == null) mistralModel = MistralModel.MISTRAL_LARGE_2512;
         if (openRouterModel == null) openRouterModel = OpenRouterModel.OPENROUTER_FREE;
+    }
 
+    private void clampEngineSchedulingFields() {
         if (concurrencyMode == null) concurrencyMode = TranslationEngine.ConcurrencyMode.FIXED;
         if (timeoutBackoffMode == null) timeoutBackoffMode = TranslationEngine.BackoffMode.FIXED;
         concurrency = Math.max(1, Math.min(32, concurrency));

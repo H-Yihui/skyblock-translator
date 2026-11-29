@@ -8,24 +8,32 @@
 
 ## 架构与数据流
 
-- **初始化与拦截**：`NPCTranslatorClient.onInitializeClient()` 加载配置、词典并注册 Fabric 事件、命令、按键和后台服务。Mixin 拦截物品提示框、聊天、HUD、世界标签及其他模组文本。
-- **翻译链路**：显示文本 → 当前场景的本地规则、表格和短语匹配 → 缓存词典 → 可选的异步 AI 补译 → 保留格式后显示。`ItemLines` 负责提示行规划、断行合并、批量补译与输出组装；`HudTranslator` 将未命中文本入队，不阻塞渲染。
-- **统一调度**：`engine/TranslationEngine` 是基于有界 FIFO 任务队列的统一调度器，通过固定／自动并发和固定／线性退避策略消费 `Callable`。所有联网翻译从 `getTranslatedTextAsync()` 入队，只有消费者调用私有 `getTranslatedTextRaw()`；更新检查和 TTS 下载不属于翻译任务。`ItemLines` 直接提交批次 future，不得恢复局部并发波次或在消费者内阻塞等待子任务。
-- **模板与持久化**：`TranslationUtil` 将动态数字归一化为 `{0}`、`{1}` 等占位符。`TranslationDictionary` 将结果保存至游戏目录的 `config/npcTranslator/dict.json`，按服务商、菜单划分命名空间，并保留共享回退。用户术语表、短语库优先于内置数据。
-- **来源控制**：`TranslationSource`（位于 `config.enums`）区分仅校对表、校对表加社区语料、包含 AI 三种模式。纯本地模式不能意外发起 AI 请求或复用被禁用的 AI 译文。
-- **采集链路**：`TextCollector` → 本地 `config/npcTranslator/text.tsv` → 汇总工作簿 → 人工校对 → 重新生成随包 JSON。`Coverage` 和 `TranslationReport` 分别提供缺失文本统计与提示框问题报告。
+- **初始化与触发分流**：`NPCTranslatorClient.onInitializeClient()` 作为纯组合根，按顺序加载路径/词典/配置/本地语料、启动 `HudScheduleTrigger` 与 `TtsService` 后台服务，并注册 `trigger/`（`HotkeyTrigger`、`ItemTooltipTrigger`、`ChatTrigger`、`LifecycleTrigger`、`CommandTrigger`、`SurfaceTrigger`）。18 个客户端 Mixin 保持最薄转发，仅调用对应 Trigger；Trigger 完成重入检查与参数/动作对象转换后下发给业务 `service/`。
+- **细粒度业务域（`service/` + 各自 `domain/`）**：
+  - `service/item/`：单物品提示框状态机与流水线（`ItemTooltipStateStore`、`ItemTooltipService`、`ItemTooltipKeys`、`ItemTooltipTranslator`、`ItemTooltipDecorator`、`ItemLinePlanner`）、第三方模组补译（`ModTooltipService`）、整页容器扫描与进度条（`PageScanService`、`PageProgressOverlay`）、属性碎片专译（`ShardTranslationService`）。
+  - `service/chat/`：入站聊天分段保事件翻译（`ChatTranslationService`、`ChatMessageStore`、`ChatMessageReplacer`）、输入框反译（`ChatInputService`）、NPC 头顶气泡（`ChatBubbleService`、`ChatBubbleRenderer`）与语音播报（`TtsService`）。
+  - `service/surface/`：HUD/Tab/Boss/世界标签零阻塞多表面翻译（`HudSurfaceService` 帧内只做 O(1) 查表与入队，由 `HudScheduleTrigger` 每 2 秒批量翻译）、成书（`BookTranslationService`）与悬停文本（`HoverTranslationService`）。
+  - `service/translation/`：持久化词典与菜单回退（`DictionaryService`、`DictNamespace`）、显式 `TranslationContext`、Prompt 构建（`SystemPromptBuilder`）、AI 网关（`AiTranslationGateway`）与厂商协议策略（`provider/`）。
+  - `service/lexicon/`：17 个纯本地规则、术语表、附魔提示与匹配器（`LocalRules`、`Glossary`、`PhraseBook`、`PhraseMatcher`、`TableNames`、`EnchantHints`、`HudText`、`RuntimeText`、`ScopedNames` 等）。
+  - `service/telemetry/`：旁路原文与样本采集（`CollectorService`、`TooltipReadScope`）、覆盖率（`CoverageService`）、问题反馈（`ReportService`）与更新检查（`UpdateCheckService`）。
+- **统一调度与全局异常**：`engine/TranslationEngine` 是基于有界 FIFO 任务队列的统一调度器，通过固定／自动并发和固定／线性退避策略消费 `Callable`。所有联网翻译从 `AiTranslationGateway.translateAsync()` 入队；更新检查和 TTS 下载不属于翻译任务。`ItemLinePlanner` 直接提交批次 Future，不得在消费者内阻塞等待子任务。业务错误通过 `exception/`（`TranslationException`、`ProviderErrorParser`、`GlobalExceptionHandler`）统一分类、限频聊天提示与构造提示框错误组件。
+- **模板、持久化与来源控制**：`text/TranslationUtil` 将动态数字归一化为 `{0}`、`{1}` 等占位符；`DictionaryService` 将结果保存至 `config/npcTranslator/dict.json`（按 `PROVIDER@menu` 与共享空间回退）。`config/TranslationPolicy` 与 `TranslationSource` 严格控制纯本地模式不触发 AI 请求或复用禁用 AI 译文。
 - **跨版本兼容**：两个 Minecraft 版本共用实现，通过反射回退和可选 Mixin 钩子兼容，不维护两套版本源码。
 
 ## 关键目录
 
 | 路径 | 用途与修改注意事项 |
 |---|---|
-| `src/main26/java/com/npctranslator/` | 实际生效的初始化、翻译服务、匹配器及缓存实现。 |
-| `src/main26/java/com/npctranslator/mixin/` | 运行时拦截；修改时保留目标方法描述符和跨版本兼容。 |
-| `src/main26/java/com/npctranslator/config/` | 分区配置（`section/`）、枚举（`enums/`）、旧版扁平配置迁移、路径管理、YACL 设置界面及 ModMenu 集成。 |
+| `src/main26/java/com/npctranslator/NPCTranslatorClient.java` | 客户端组合根，仅做初始化装配与 Trigger 注册。 |
+| `src/main26/java/com/npctranslator/mixin/` | 18 个客户端运行时 Mixin 拦截点；修改时保留目标方法描述符与跨版本兼容，逻辑转发至 `trigger/`。 |
+| `src/main26/java/com/npctranslator/trigger/` | 事件/快捷键/命令/Mixin/定时触发器入口层（类 Spring Controller/Scheduled），负责参数转换并分发给 `service/`。 |
+| `src/main26/java/com/npctranslator/service/` | 按业务域划分的细粒度服务层：`item/`、`chat/`、`surface/`、`translation/`、`lexicon/`、`telemetry/`，各子包含专属 `domain/` 模型。 |
+| `src/main26/java/com/npctranslator/exception/` | 全局异常处理：`TranslationErrorType`、`TranslationException`、`ProviderErrorParser`、`GlobalExceptionHandler`。 |
+| `src/main26/java/com/npctranslator/config/` | 分区配置（`section/`）、枚举（`enums/`）、来源与语言策略（`TranslationPolicy`）、旧版迁移、路径管理（`ModPaths`）与 YACL 界面。 |
+| `src/main26/java/com/npctranslator/engine/`、`log/`、`text/`、`client/`、`gui/` | 非业务基础设施：统一调度引擎、SLF4J 日志门面、文本与格式工具、跨版本反射适配与通用 GUI 面板。 |
 | `src/main26/resources/assets/hypixel-npc-and-items-translate/` | `defaults/` 存放翻译数据及本地静态规则（`local_rules.json`），`lang/` 存放模组界面本地化文本。 |
 | `data/`、`tools/` | 校对工作簿、修正数据及生成脚本；遵守下文的数据再生成规则。 |
-| `docs/` | 采集和发布流程；翻译编写参考另见 `tools/retranslate/`。 |
+| `docs/` | 采集、发布流程与架构/业务学习图谱（`business-map.html`、`architecture-study.html`）。 |
 
 `build.gradle` 仅选用 `src/main26/java` 和 `src/main26/resources`。`src/client/` 是未参与当前构建的 Fabric 示例代码，不要在其中实现功能。
 
@@ -100,6 +108,12 @@ python tools/export_skyblockzh.py <SkyBlockZH根目录> <已存在的输出目�
 ## 注释规范
 
 - 写代码务必加上注释，且注释必须全部使用中文，仅保留专有名词、特定缩写和必要的技术术语。
+- **多阶段/复杂方法注释规范**：长方法或多分支业务入口不得仅写一句泛泛摘要，方法头 Javadoc 必须用编号列表清晰交代执行流程、分支条件、线程切换与异常兜底，并在方法体内部对应代码块处插入同编号分段注释（`// 1.`、`// 2.`…），保证头尾一一对齐。
+
+## 圈复杂度规范
+
+- 全局单函数圈复杂度尽量控制在 **<= 15**（按 `1 + if/for/while/catch/case/&&/||/?:` 估算）。
+- 超过红线时，优先按业务阶段、前置校验、分支路径或纯数据映射表（如使用 `Map.ofEntries(...)` 替代长 `switch`）拆解为职责单一的辅助方法，拆解后严格遵循「方法排列规范」与「多阶段/复杂方法注释规范」。
 
 ## 方法排列规范
 
@@ -124,3 +138,18 @@ python tools/export_skyblockzh.py <SkyBlockZH根目录> <已存在的输出目�
 - 预定义模块标签按大功能划分：`[Client]`、`[API]`、`[Engine]`、`[Data]`、`[Dict]`、`[HUD]`、`[Debug]`、`[Config]`、`[Collector]`、`[TTS]`。
 - `engine/TranslationEngine` 直接通过 `ModLog.ENGINE` 输出调度日志，不再维护 `LogSink` / `System.Logger` 回退；高频任务流转事件（`enqueue`、`start`、`completed`、`cancel`、`cancelled-finished`、`retry`、`retry-ready`）默认使用 `DEBUG` 级别（仅写入 `logs/debug.log`），异常与队列拒绝使用 `WARN` 级别，严禁在引擎日志中输出任务正文、密钥或完整 URL。
 - `/translate debug` 诊断日志通过 `ModLog.DEBUG.info(...)` 在开关开启时经 `ModLog` 去重后写入 `logs/latest.log`。
+
+## 校验与职责拆解规范
+
+- **前置校验与主流程分离**：当业务主方法（尤其是 `public` 入口与异步流程）开头存在多分支前置条件检查（模组开关、AI 许可门禁、服务商配置、重入防抖、文本过滤等与核心业务逻辑无关的校验）时，按职责抽离为语义清晰的 `private static` 校验/门禁辅助方法（如 `validateXxx`、`resolveUsableXxx`、`canXxx`、`shouldSkipXxx`、`requireXxx`），主方法仅保留一行卫语句早退。
+- **按返回语义设计校验签名**：
+  - 异步 `CompletableFuture` 入口：优先配合 `GlobalExceptionHandler.asyncSafe(...)` 收口边界，校验方法直接抛出业务异常（如 `IllegalStateException` / `TranslationException`）或返回解析校验后的对象，由 `asyncSafe` 统一转为失败 Future。
+  - 同步 `void` / 返回值入口：校验方法返回 `boolean` 或返回解析校验后的目标对象（不可用返回 `null`）；与校验强绑定的错误提示/状态回退收口在校验辅助方法内部。
+  - 会抛出受检业务异常（`TranslationException`）的底层客户端/网关：使用 `validateXxx(...)` / `requireXxx(...)` 集中做参数与凭证校验并抛出对应异常。
+- **适度抽离与方法排列**：单行简单空值守卫可直接保留在首行；抽离出的校验方法必须遵循「方法排列规范」（紧随调用方按自顶向下顺序摆放）并补充中文 Javadoc 注释。
+
+## 触发器边界兜底规范
+
+- **薄 Mixin + 统一 Trigger 兜底**：18 个客户端 Mixin 保持最薄转发，不在 Mixin 内散落 `try/catch`；7 个 `trigger/` 入口与定时/事件回调统一使用 `GlobalExceptionHandler` 提供的轻量边界守卫（`runSafe`、`callSafe`、`callSafeLazy`、`asyncSafe`）拦截未捕获异常，防止异常冒泡导致客户端崩溃，并按场景每 10 秒限频记录警告日志。
+- **零分配高频路径与懒加载降级**：每帧多次调用的渲染路径（如 `SurfaceTrigger`、单行提示框文本）优先使用单参方法引用重载 `callSafe(scene, fn, arg, fallback)` 避免 Lambda 对象分配；构造降级值成本较高时使用 `callSafeLazy(scene, action, fallbackSupplier)`。
+- **明确降级契约**：原文改写类入口失败返回原文（`original` / `page` / `text`）；可选替换类入口失败返回 `null`；布尔判定返回 `false`；`@Redirect` 渲染拦截失败通过 `runSafe(scene, action, fallback)` 回退调用原版绘制。

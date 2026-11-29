@@ -1,6 +1,6 @@
 package com.npctranslator.mixin;
 
-import com.npctranslator.HudTranslator;
+import com.npctranslator.trigger.ItemTooltipTrigger;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
@@ -34,14 +34,14 @@ public abstract class WidgetTooltipMixin {
         if (cachedTooltip == null || npctranslator$translated) return;
         if (++npctranslator$checkCounter < 40) return;
         npctranslator$checkCounter = 0;
-        if (HudTranslator.modText(message) != null) cachedTooltip = null;
+        if (ItemTooltipTrigger.onModTooltipText(message) != null) cachedTooltip = null;
     }
 
     @Redirect(method = "toCharSequence",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/Tooltip;splitTooltip(Lnet/minecraft/client/Minecraft;Lnet/minecraft/network/chat/Component;)Ljava/util/List;"),
             require = 0)
     private List<FormattedCharSequence> npctranslator$split(Minecraft minecraft, Component text) {
-        Component t = HudTranslator.modText(text);
+        Component t = ItemTooltipTrigger.onModTooltipText(text);
         npctranslator$translated = t != null;
         return Tooltip.splitTooltip(minecraft, t != null ? t : text);
     }

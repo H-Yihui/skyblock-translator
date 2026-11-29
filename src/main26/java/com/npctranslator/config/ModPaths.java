@@ -76,7 +76,7 @@ public final class ModPaths {
                     ModLog.CONFIG.info("已自动迁移旧配置文件：config/{} -> {}", oldName, displayPath(newPath));
                 }
             } catch (Exception e) {
-                ModLog.CONFIG.warn("迁移旧配置文件失败：config/" + oldName + " -> " + displayPath(newPath), e);
+                ModLog.CONFIG.warn("迁移旧配置文件失败：config/{} -> {}", oldName, displayPath(newPath), e);
             }
         }
     }
@@ -86,7 +86,7 @@ public final class ModPaths {
         try {
             Files.createDirectories(CONFIG_DIR);
         } catch (Exception e) {
-            ModLog.CONFIG.warn("创建配置目录失败：" + CONFIG_DIR, e);
+            ModLog.CONFIG.warn("创建配置目录失败：{}", CONFIG_DIR, e);
         }
     }
 

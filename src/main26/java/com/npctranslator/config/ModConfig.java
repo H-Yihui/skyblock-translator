@@ -5,7 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.npctranslator.LocalRules;
+import com.npctranslator.service.lexicon.LocalRules;
 import com.npctranslator.config.section.ApiConfig;
 import com.npctranslator.config.section.ChatBubbleConfig;
 import com.npctranslator.config.section.ChatConfig;
@@ -40,7 +40,10 @@ public class ModConfig {
 
     /** 从默认配置路径加载并校验；若发现旧版扁平配置格式则自动升级并回写磁盘。 */
     public static void load() {
-        if (!Files.exists(ModPaths.CONFIG)) return;
+        if (!Files.exists(ModPaths.CONFIG)) {
+            ModLog.CONFIG.info("未找到配置文件 {}，使用默认配置", ModPaths.displayPath(ModPaths.CONFIG));
+            return;
+        }
         try (Reader reader = Files.newBufferedReader(ModPaths.CONFIG, StandardCharsets.UTF_8)) {
             ParseResult result = parse(reader);
             INSTANCE = result.config();
@@ -49,6 +52,7 @@ public class ModConfig {
                         ModPaths.displayPath(ModPaths.CONFIG));
                 save();
             }
+            ModLog.CONFIG.info("加载配置文件 {} 成功", ModPaths.displayPath(ModPaths.CONFIG));
         } catch (Exception e) {
             ModLog.CONFIG.error("加载配置文件失败，将使用默认配置", e);
             INSTANCE = new ModConfig();
@@ -63,6 +67,7 @@ public class ModConfig {
         ModPaths.ensureDir();
         try (Writer writer = Files.newBufferedWriter(ModPaths.CONFIG, StandardCharsets.UTF_8)) {
             GSON.toJson(INSTANCE, writer);
+            ModLog.CONFIG.info("保存配置文件 {} 成功", ModPaths.displayPath(ModPaths.CONFIG));
         } catch (Exception e) {
             ModLog.CONFIG.error("保存配置文件失败", e);
         }

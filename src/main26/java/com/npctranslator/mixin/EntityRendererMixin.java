@@ -1,6 +1,6 @@
 package com.npctranslator.mixin;
 
-import com.npctranslator.HudTranslator;
+import com.npctranslator.trigger.SurfaceTrigger;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.network.chat.Component;
@@ -23,9 +23,10 @@ public abstract class EntityRendererMixin {
             method = "extractNameTags(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;FDD)V",
             at = @At("TAIL"),
             require = 0)
-    private void npctranslator$translateNameTag(Entity entity, EntityRenderState state, float partialTick, double a, double b, CallbackInfo ci) {
+    private void npctranslator$translateNameTag(Entity entity, EntityRenderState state, float partialTick,
+                                                double a, double b, CallbackInfo ci) {
         if (state.nameTag == null || entity instanceof Player) return;
-        Component translated = HudTranslator.worldText(state.nameTag);
+        Component translated = SurfaceTrigger.onWorldText(state.nameTag);
         if (translated != null) state.nameTag = translated;
     }
 }

@@ -1,10 +1,10 @@
 package com.npctranslator.mixin;
 
 import com.npctranslator.client.ClientAccess;
-import com.npctranslator.NPCTranslatorClient;
+import com.npctranslator.trigger.ChatTrigger;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
@@ -43,7 +43,7 @@ public abstract class ChatScreenMixin {
         }
         npctranslator$pendingTranslation = null;
 
-        if (!NPCTranslatorClient.isChatInputTranslationEnabled()
+        if (!ChatTrigger.isChatInputTranslationEnabled()
                 || !value.endsWith(TRIGGER)
                 || input.getCursorPosition() != value.length()) {
             return;
@@ -52,7 +52,6 @@ public abstract class ChatScreenMixin {
         String source = value.substring(0, value.length() - TRIGGER.length());
         if (source.isBlank() || source.stripLeading().startsWith("/")) return;
 
-        // 在本帧渲染抽取完成前，将三个空格保留在输入框中。
         npctranslator$triggerRevision = npctranslator$editRevision;
         npctranslator$queuedSource = source;
         npctranslator$queuedTriggerValue = value;
@@ -60,7 +59,7 @@ public abstract class ChatScreenMixin {
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void npctranslator$startQueuedTranslation(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-            float delta, CallbackInfo ci) {
+                                                      float delta, CallbackInfo ci) {
         String source = npctranslator$queuedSource;
         String triggerValue = npctranslator$queuedTriggerValue;
         if (source == null || triggerValue == null) return;
@@ -74,7 +73,7 @@ public abstract class ChatScreenMixin {
         String translating = Component.translatable("npctranslator.chat_input.translating").getString();
         npctranslator$setValue(translating);
         long requestRevision = npctranslator$editRevision;
-        CompletableFuture<String> request = NPCTranslatorClient.translateChatInputAsync(source);
+        CompletableFuture<String> request = ChatTrigger.onTranslateChatInput(source);
         npctranslator$pendingTranslation = request;
         request.whenComplete((translated, error) -> {
             Minecraft client = Minecraft.getInstance();
@@ -88,25 +87,24 @@ public abstract class ChatScreenMixin {
                 }
 
                 Throwable cause = error instanceof CompletionException && error.getCause() != null
-                        ? error.getCause() : error;
+                        ? error.getCause()
+                        : error;
                 if (cause != null) {
                     npctranslator$setValue(source);
                     if (!(cause instanceof CancellationException)) {
-                        NPCTranslatorClient.notifyTranslationError(cause);
+                        ChatTrigger.onChatInputError(cause);
                     }
                     return;
                 }
                 String result = translated == null ? "" : translated.trim();
                 if (result.isEmpty()) {
                     npctranslator$setValue(source);
-                    NPCTranslatorClient.notifyTranslationError(
-                            new IllegalStateException("聊天输入翻译返回了空内容"));
+                    ChatTrigger.onChatInputError(new IllegalStateException("聊天输入翻译返回了空内容"));
                     return;
                 }
                 if (result.length() > 256) {
                     npctranslator$setValue(source);
-                    NPCTranslatorClient.notifyTranslationError(
-                            new IllegalStateException("聊天输入翻译超过 256 字符，已保留原文"));
+                    ChatTrigger.onChatInputError(new IllegalStateException("聊天输入翻译超过 256 字符，已保留原文"));
                     return;
                 }
                 npctranslator$setValue(result);

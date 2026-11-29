@@ -8,8 +8,8 @@ import com.npctranslator.config.enums.TranslationSource;
 import com.npctranslator.config.enums.TtsMode;
 import com.npctranslator.log.ModLog;
 import com.npctranslator.client.ClientAccess;
-import com.npctranslator.NPCTranslatorClient;
 import com.npctranslator.engine.TranslationEngine;
+import com.npctranslator.trigger.LifecycleTrigger;
 import dev.isxander.yacl3.api.*;
 import dev.isxander.yacl3.api.controller.*;
 import net.fabricmc.api.EnvType;
@@ -71,10 +71,10 @@ public class ModConfigScreen {
         return YetAnotherConfigLib.createBuilder()
                 .title(Component.translatable("text.autoconfig.npc_translator.title"))
                 .save(() -> {
-                    TranslationSource before = NPCTranslatorClient.loadedSource();
+                    TranslationSource before = TranslationPolicy.loadedSource();
                     ModConfig.save();
-                    NPCTranslatorClient.reloadConfig();
-                    if (before != config.general.translationSource) NPCTranslatorClient.reloadData();
+                    LifecycleTrigger.reloadConfig();
+                    if (before != config.general.translationSource) LifecycleTrigger.reloadData();
                 })
                 .category(createGeneralCategory(config))
                 .category(createCollectionCategory(config))

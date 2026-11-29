@@ -1,6 +1,6 @@
 package com.npctranslator.mixin;
 
-import com.npctranslator.HudTranslator;
+import com.npctranslator.trigger.SurfaceTrigger;
 import net.minecraft.client.gui.components.BossHealthOverlay;
 import net.minecraft.client.gui.components.LerpingBossEvent;
 import net.minecraft.network.chat.Component;
@@ -15,6 +15,6 @@ public abstract class BossHealthOverlayMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/LerpingBossEvent;getName()Lnet/minecraft/network/chat/Component;"),
             require = 0)
     private Component npctranslator$bossName(LerpingBossEvent event) {
-        return HudTranslator.bossBar(event.getName());
+        return SurfaceTrigger.onDisplayBossBar(event.getName());
     }
 }

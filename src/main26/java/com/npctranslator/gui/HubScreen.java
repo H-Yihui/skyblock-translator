@@ -1,16 +1,15 @@
 package com.npctranslator.gui;
 
 import com.npctranslator.client.ClientAccess;
-import com.npctranslator.NPCTranslatorClient;
-import com.npctranslator.TranslationDictionary;
 import com.npctranslator.config.ModConfigScreen;
+import com.npctranslator.service.translation.DictionaryService;
+import com.npctranslator.trigger.LifecycleTrigger;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import com.npctranslator.HudTranslator;
 
 @Environment(EnvType.CLIENT)
 public class HubScreen extends Screen {
@@ -36,10 +35,9 @@ public class HubScreen extends Screen {
 
         // 清空词典按钮
         this.addRenderableWidget(Button.builder(Component.translatable("npctranslator.option.clearDict"), button -> {
-            int count = TranslationDictionary.size();
-            TranslationDictionary.clear();
-            HudTranslator.clearCache();
-            NPCTranslatorClient.ITEM_CACHE.clear(); NPCTranslatorClient.ITEM_LINE_MAP.clear();
+            int count = DictionaryService.size();
+            DictionaryService.clear();
+            LifecycleTrigger.clearAllRuntimeCaches();
             if (this.minecraft != null && this.minecraft.player != null) {
                 this.minecraft.player.sendSystemMessage(Component.translatable("npctranslator.dict_cleared", count));
             }
