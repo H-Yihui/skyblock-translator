@@ -1,6 +1,6 @@
 package com.npctranslator.mixin;
 
-import com.npctranslator.HudTranslator;
+import com.npctranslator.trigger.SurfaceTrigger;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Display;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,9 +12,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Text display entities (newer floating text). The split lines are cached by vanilla, so the
- * text is swapped where the cache is built, and the cache is dropped once a translation that
- * was missing becomes available.
+ * 文字展示实体（较新的悬浮文本）。原版在此处缓存分行结果，
+ * 因此在缓存构建时替换文本；若之前未命中的译文已就位，则清空缓存使其重新构建。
  */
 @Mixin(Display.TextDisplay.class)
 public abstract class TextDisplayMixin {
@@ -26,11 +25,12 @@ public abstract class TextDisplayMixin {
     @Unique private int npctranslator$checkCounter;
 
     @Inject(method = "cacheDisplay", at = @At("HEAD"), require = 0)
-    private void npctranslator$refreshWhenTranslated(Display.TextDisplay.LineSplitter splitter, CallbackInfoReturnable<Display.TextDisplay.CachedInfo> cir) {
+    private void npctranslator$refreshWhenTranslated(Display.TextDisplay.LineSplitter splitter,
+                                                     CallbackInfoReturnable<Display.TextDisplay.CachedInfo> cir) {
         if (clientDisplayCache == null || npctranslator$cachedTranslated || textRenderState == null) return;
-        if (++npctranslator$checkCounter < 40) return; // about every 2 s at 20 fps per entity
+        if (++npctranslator$checkCounter < 40) return;
         npctranslator$checkCounter = 0;
-        if (HudTranslator.hasWorldText(textRenderState.text())) {
+        if (SurfaceTrigger.hasWorldText(textRenderState.text())) {
             clientDisplayCache = null;
         }
     }
@@ -41,7 +41,7 @@ public abstract class TextDisplayMixin {
             require = 0)
     private Component npctranslator$translateText(Display.TextDisplay.TextRenderState state) {
         Component original = state.text();
-        Component translated = HudTranslator.worldText(original);
+        Component translated = SurfaceTrigger.onWorldText(original);
         npctranslator$cachedTranslated = translated != null;
         return translated != null ? translated : original;
     }

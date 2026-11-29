@@ -1,6 +1,6 @@
 package com.npctranslator.mixin;
 
-import com.npctranslator.HudTranslator;
+import com.npctranslator.trigger.ItemTooltipTrigger;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
@@ -17,9 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.List;
 
 /**
- * Hover tooltips of buttons/widgets (e.g. Skyblocker quick navigation). The split lines are cached,
- * so the text is swapped where the cache is built and the cache is dropped once a translation that
- * was missing becomes available.
+ * 按钮或组件（例如 Skyblocker 快捷导航）的悬停提示框。由于拆分后的行文本会被缓存，
+ * 因此在构建缓存时替换译文；当原本缺失的译文后续就绪时，清除旧缓存以触发重新构建。
  */
 @Mixin(Tooltip.class)
 public abstract class WidgetTooltipMixin {
@@ -35,14 +34,14 @@ public abstract class WidgetTooltipMixin {
         if (cachedTooltip == null || npctranslator$translated) return;
         if (++npctranslator$checkCounter < 40) return;
         npctranslator$checkCounter = 0;
-        if (HudTranslator.modText(message) != null) cachedTooltip = null;
+        if (ItemTooltipTrigger.onModTooltipText(message) != null) cachedTooltip = null;
     }
 
     @Redirect(method = "toCharSequence",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/Tooltip;splitTooltip(Lnet/minecraft/client/Minecraft;Lnet/minecraft/network/chat/Component;)Ljava/util/List;"),
             require = 0)
     private List<FormattedCharSequence> npctranslator$split(Minecraft minecraft, Component text) {
-        Component t = HudTranslator.modText(text);
+        Component t = ItemTooltipTrigger.onModTooltipText(text);
         npctranslator$translated = t != null;
         return Tooltip.splitTooltip(minecraft, t != null ? t : text);
     }

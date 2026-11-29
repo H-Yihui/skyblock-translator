@@ -28,9 +28,35 @@ repositories {
 	maven { url "https://maven.shedaniel.me/" }
 	maven { url "https://maven.terraformersmc.com/releases/" }
 	maven { url "https://maven.isxander.dev/releases" }
+	// DevAuth 仓库，仅用于开发环境微软正版账号登录
+	maven { url "https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1" }
 }
 
 loom {
+	runs {
+		client {
+			// 补全 Minecraft 26.3 官方启动清单要求但当前 Fabric Loom 未自动注入的 JVM 参数，避免 Windows 下加载字体与 OpenGL 时发生栈溢出或原生堆崩溃
+			vmArg '-XX:StackShadowPages=32'
+			vmArg '--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED'
+			// 开发环境启用 DevAuth 微软正版账号认证，并跟随系统代理避免访问微软认证服务超时
+			vmArg '-Ddevauth.enabled=true'
+			vmArg '-Djava.net.useSystemProxies=true'
+
+			// 按需开启增强热替换（搭配 JBR 25 与 VS Code 调试使用，不影响默认构建与运行）
+			if (project.findProperty('hotswap')?.toString()?.toBoolean()) {
+				// 启用 JBR 增强类重定义；若当前为普通 JDK 则自动忽略该参数以免启动失败
+				vmArg '-XX:+IgnoreUnrecognizedVMOptions'
+				vmArg '-XX:+AllowEnhancedClassRedefinition'
+				// 查找并挂载 Sponge Mixin 代理，以支持在调试期间热重载 Mixin 类
+				afterEvaluate {
+					def mixinJar = configurations.runtimeClasspath.files.find { it.name.contains('sponge-mixin') }
+					if (mixinJar != null) {
+						vmArg "-javaagent:${mixinJar.absolutePath}"
+					}
+				}
+			}
+		}
+	}
 }
 
 sourceSets {
@@ -48,8 +74,14 @@ dependencies {
 	// Fabric API
 	implementation "net.fabricmc.fabric-api:fabric-api:${targetProps['fabric_api_version']}"
 	
-	compileOnly "dev.isxander:yet-another-config-lib:3.8.1+1.21.4-neoforge"
+	// Compile and launch against the Fabric YACL build for the selected Minecraft version.
+	implementation("dev.isxander:yet-another-config-lib:${targetProps['yacl_version']}") {
+		transitive = false // Runtime libraries are already nested in the distributed mod jar.
+	}
 	implementation "com.terraformersmc:modmenu:${targetProps['modmenu_version']}"
+
+	// 仅开发运行期加载 DevAuth 用于微软正版账号认证（不会打入发布 jar）
+	runtimeOnly "me.djtheredstoner:DevAuth-fabric:1.2.2"
 }
 
 processResources {
@@ -94,4 +126,27 @@ publishing {
 
 	repositories {
 	}
+}
+
+// 通过 test.runtimeClasspath 运行调度器行为回归，无需启动 Minecraft 或引入测试框架。
+tasks.register('engineTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.npctranslator.engine.TranslationEngineTest'
+}
+
+// 通过 test.runtimeClasspath 运行配置分组迁移与内置规则加载回归，无需启动 Minecraft。
+tasks.register('configTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.npctranslator.config.ConfigAndRulesTest'
+}
+
+// Behavioral regressions run through engineTest / configTest rather than JUnit discovery.
+tasks.named('test') {
+    failOnNoDiscoveredTests = false
+}
+
+tasks.named('check') {
+    dependsOn engineTest, configTest
 }

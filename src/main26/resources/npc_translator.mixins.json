@@ -7,6 +7,7 @@
   "client": [
     "CommandInterceptMixin",
     "ChatHudAccessor",
+    "ChatScreenMixin",
     "ItemStackMixin",
     "GuiGraphicsMixin",
     "ChatComponentMixin",

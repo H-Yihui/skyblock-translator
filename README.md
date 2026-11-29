@@ -61,10 +61,11 @@ Hypixel SkyBlock 中文翻译模组，适用于 Fabric（Minecraft 26.2 / 26.3�
 - 含多个可点击选项的对话按选项分段翻译，点击行为保持不变。
 - 拆分为多条消息的 NPC 对话结合上下文翻译。
 - 点击译文前的 `[翻译]` 查看原文，点击 `↻` 重新翻译。
+- 在普通聊天输入框末尾连续输入三次空格，会先保留带三个空格的输入一帧，再显示「正在翻译…」，完成后原地替换为设置的「聊天输入目标语言」，默认为英语；命令输入不触发，失败时恢复原文。该功能需要选择包含 AI 的译文来源并配置 API。
 
 ## 安装
 
-1. 安装 [Fabric Loader](https://fabricmc.net/) 及前置模组：Fabric API、YetAnotherConfigLib、ModMenu。
+1. 使用 Java 25，安装 [Fabric Loader](https://fabricmc.net/) 0.20.1 或更新版本，以及与游戏版本匹配的 Fabric API、YetAnotherConfigLib（YACL，Fabric 版 3.9.7 或更新版本）和 ModMenu。26.2 与 26.3 的前置模组不能混装。
 2. 在 [Releases](https://github.com/starlightgl/skyblock-zh-translator/releases/latest) 页面下载与游戏版本对应的 jar：
 
    | Minecraft 版本 | 文件名后缀 |
@@ -109,8 +110,31 @@ Hypixel SkyBlock 中文翻译模组，适用于 Fabric（Minecraft 26.2 / 26.3�
 | 记住已翻译的物品 | 重新打开菜单时自动显示已有译文 | 开启 |
 | 打开菜单自动整页翻译 | 打开或切换菜单页面时在后台翻译整页物品（会产生 API 调用） | 关闭 |
 | 自动显示已存的聊天译文 | 固定格式的聊天消息直接显示已存译文 | 开启 |
+| 聊天输入目标语言 | 普通聊天末尾连续输入三个空格后，将输入内容翻译为该语言 | 英语 |
 | 物品原名与别称 | 关闭 / 按住 `Shift` 显示 / 始终显示 | 始终显示 |
 | 附魔说明 | 关闭 / 按住 `Shift` 显示 / 始终显示 | 按住 `Shift` |
+
+### 翻译任务队列与并发
+
+在「API → 全局请求调度」设置并发和超时退避。聊天、单物品、整页、HUD 及补充提示行的联网翻译任务共用一个有界 FIFO 队列，由 engine 按策略并发消费；本地固定译文和词典命中不占网络任务槽位。整页先拆为文本批次入队，不占着消费槽位等待子任务，也不再使用独立的 2／3 并发波次。
+
+| 设置 | 含义 | 默认 |
+|---|---|---|
+| 并发模式 | 固定并发（漏斗）／自动探测 | 固定并发 |
+| 全局并发度 | 固定模式的消费上限；自动模式的最大并发，范围 1–32 | 3 |
+| 超时重试次数 | 首次尝试之外的重试次数，范围 0–5 | 2 |
+| 超时退避策略 | 固定等待／线性增加等待 | 固定退避 |
+| 基础退避时间 | 范围 100–60000 毫秒 | 2000 毫秒 |
+
+自动模式从 1 并发开始，有排队需求时，每连续成功 `2 × 当前并发度` 次增加 1；超时后并发度减半，最低为 1。其他失败会清除连续成功计数，但不会按超时重试。保存设置后立即生效；调低并发不会强行中断正在执行的任务，而是等待其自然结束。
+
+调度设置顶部会实时显示**已生效模式、当前并发度／上限、执行中及排队数量**。自动探测升降后无需重新打开界面即可看到变化；当前并发度是 engine 此刻允许的消费数，不是正在执行的任务数。只读状态不会修改配置，尚未保存的设置也不会冒充已生效状态。
+
+固定退避每次等待基础时长；线性退避的第 n 次重试等待 `n × 基础时长`，最多 60 秒。**单次请求超时**仍由原来的 API 超时设置控制，不包含排队与退避时间。退避期间不占消费槽位，到期后重新排到队尾。只有请求／连接超时进入这套重试流程，证书错误、鉴权失败和 HTTP 限流不会被当成超时重试；客户端超时也不能保证服务端已经停止处理原请求。
+
+最多保留 512 个未结束任务（包括执行中、排队及退避任务），满后明确拒绝新任务，不无限积压。断开服务器时取消当前 engine 任务，退出客户端时关闭 engine。
+
+日志前缀为 `[NPCTranslator-Engine]`，可在游戏日志中检查入队、开始、完成、超时、重试、并发升降、取消和队列满事件。日志包含任务 ID、尝试次数、执行耗时、在途／排队数量，不记录任务正文、API Key、请求头或完整 URL；同一任务的重试沿用原 ID。日志由多个线程输出，事件行可能交错，应结合任务 ID 和尝试次数判断。
 
 ## 快捷键与命令
 
@@ -132,25 +156,25 @@ Hypixel SkyBlock 中文翻译模组，适用于 Fabric（Minecraft 26.2 / 26.3�
 | `/translate menus` | 列出各菜单已保存的译文条目数 |
 | `/translate forgetmenu <菜单名>` | 清除菜单名包含该关键词的全部译文 |
 | `/translate DeleteDict` | 清空翻译词典 |
-| `/translate collect` | 按类别查看已收集的游戏原文条数（记录在 `config/npc_translator_text.tsv`） |
+| `/translate collect` | 按类别查看已收集的游戏原文条数（记录在 `config/npcTranslator/text.tsv`） |
 | `/translate collect reset` | 清空已收集的原文，重新收集 |
-| `/translate report [备注]` | 记录最近悬停物品的原文与实际显示内容到 `config/npc_translator_reports.txt`，用于反馈翻译问题（快捷键 `F8`） |
-| `/translate coverage` | 显示本次游戏中所见文本的翻译覆盖率，未覆盖的原文记录到 `config/npc_translator_missing.tsv`；加 `reset` 重新统计 |
+| `/translate report [备注]` | 记录最近悬停物品的原文与实际显示内容到 `config/npcTranslator/reports.txt`，用于反馈翻译问题（快捷键 `F8`） |
+| `/translate coverage` | 显示本次游戏中所见文本的翻译覆盖率，未覆盖的原文记录到 `config/npcTranslator/missing.tsv`；加 `reset` 重新统计 |
 | `/translate debug` | 开启或关闭调试日志，记录其他模组提示行的处理过程（输出至 `logs/latest.log`） |
 
 按键可在游戏的「按键绑定」中修改。
 
 ## 自定义数据
 
-在游戏目录的 `config` 文件夹中放置以下同名文件，其中的条目会覆盖内置数据：
+在游戏目录的 `config/npcTranslator` 文件夹中放置以下文件，其中的条目会覆盖内置数据（旧版散落在 `config/` 根目录的 `npc_translator*.json` 等文件会在首次启动时自动迁移至此目录）：
 
 | 文件 | 内容 |
 |---|---|
-| `npc_translator.json` | 模组设置（包含 API Key，请勿外传） |
-| `npc_translator_dict.json` | 翻译词典，保存 AI 翻译结果 |
-| `npc_translator_glossary.json` | 自定义术语，格式为 `"English": "中文"`，保存后即时生效 |
-| `npc_translator_phrasebook.json` | 自定义固定译文，格式为 `{"entries": [{"en": "...", "zh": "..."}]}` |
-| `npc_translator_enchants.json` | 自定义附魔译名与说明 |
+| `config.json` | 模组设置（包含 API Key，请勿外传） |
+| `dict.json` | 翻译词典，保存 AI 翻译结果 |
+| `glossary.json` | 自定义术语，格式为 `"English": "中文"`，保存后即时生效 |
+| `phrasebook.json` | 自定义固定译文，格式为 `{"entries": [{"en": "...", "zh": "..."}]}` |
+| `enchants.json` | 自定义附魔译名与说明 |
 
 术语表更新后，重新生成内置数据：
 
@@ -179,16 +203,23 @@ python tools/export_skyblockzh.py <SkyBlockZH 目录> <输出目录>
 
 ## 从源码构建
 
-需要 JDK 25。
+需要 JDK 25。仓库 wrapper 使用 Gradle 9.6.0（含下载校验），与 Loom 1.17.12 配套；不要改用旧版全局 Gradle。
 
+```powershell
+.\gradlew.bat build "-PmcTarget=26.2"
+.\gradlew.bat build "-PmcTarget=26.3"
 ```
-gradlew build -PmcTarget=26.2
-gradlew build -PmcTarget=26.3
-```
+
+POSIX 环境将 `.\gradlew.bat` 换为 `./gradlew`。PowerShell 中应保留参数引号，避免带小数点的目标版本被错误拆分。
 
 构建产物位于 `build/libs/`。Windows 用户也可运行 `一键编译.bat`：脚本会在缺少 JDK 25 时下载便携版至 `jdk` 目录，并依次构建两个版本。
 
 每次推送都会由 GitHub Actions 构建两个版本，构建产物可在对应运行的 Artifacts 中下载。版本发布流程见 [docs/RELEASING.md](docs/RELEASING.md)。
+
+本地开发客户端可执行 `.\gradlew.bat runClient "-PmcTarget=26.2"`（或 `26.3`），使用仓库内独立的 `run/` 目录，不会读取启动器实例的配置。构建和开发运行均按目标版本选择 Fabric YACL，不打包前置模组。
+
+调度器行为回归可执行 `gradlew engineTest`，也随 `check`／`build` 执行，该回归不依赖第三方测试框架。
+
 
 ## 常见问题
 

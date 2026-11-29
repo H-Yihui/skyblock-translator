@@ -1,0 +1,1629 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SkyBlock 中文翻译模组 — 架构全景与 DDD 拆分学习手册</title>
+<style>
+  :root {
+    --bg-body: #0d1117;
+    --bg-sidebar: #161b22;
+    --bg-card: #161b22;
+    --bg-elevated: #1c222b;
+    --bg-code: #0b0f14;
+    --border: #30363d;
+    --border-strong: #484f58;
+    --text-main: #e6edf3;
+    --text-muted: #8b949e;
+    --text-dim: #6e7681;
+    --accent: #58a6ff;
+    --accent-soft: rgba(88, 166, 255, 0.14);
+    --green: #3fb950;
+    --green-soft: rgba(63, 185, 80, 0.14);
+    --orange: #d29922;
+    --orange-soft: rgba(210, 153, 34, 0.14);
+    --red: #f85149;
+    --red-soft: rgba(248, 81, 73, 0.14);
+    --purple: #a371f7;
+    --purple-soft: rgba(163, 113, 247, 0.14);
+    --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+
+  html[data-theme="light"] {
+    --bg-body: #f6f8fa;
+    --bg-sidebar: #ffffff;
+    --bg-card: #ffffff;
+    --bg-elevated: #f0f3f6;
+    --bg-code: #f3f4f6;
+    --border: #d0d7de;
+    --border-strong: #afb8c1;
+    --text-main: #1f2328;
+    --text-muted: #59636e;
+    --text-dim: #818b98;
+    --accent: #0969da;
+    --accent-soft: rgba(9, 105, 218, 0.1);
+    --green: #1a7f37;
+    --green-soft: rgba(26, 127, 55, 0.1);
+    --orange: #9a6700;
+    --orange-soft: rgba(154, 103, 0, 0.1);
+    --red: #cf222e;
+    --red-soft: rgba(207, 34, 46, 0.1);
+    --purple: #8250df;
+    --purple-soft: rgba(130, 80, 223, 0.1);
+    --shadow: 0 2px 10px rgba(31, 35, 40, 0.08);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg-body);
+    color: var(--text-main);
+    line-height: 1.6;
+    font-size: 14px;
+  }
+
+  /* 布局框架 */
+  .app {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    min-height: 100vh;
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border);
+    padding: 20px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .brand {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand h1 {
+    margin: 0 0 4px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-main);
+  }
+  .brand .sub {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .nav-group-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    margin: 8px 8px 4px;
+  }
+  .nav-links {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .nav-links a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-radius: 6px;
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 13px;
+    transition: all 0.15s ease;
+  }
+  .nav-links a:hover {
+    background: var(--bg-elevated);
+    color: var(--text-main);
+  }
+  .nav-links a.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .sidebar-footer {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-muted);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .main {
+    padding: 28px 36px 80px;
+    max-width: 1280px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .topbar-meta {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+  }
+  .badge.blue { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .badge.green { background: var(--green-soft); color: var(--green); border-color: transparent; }
+  .badge.orange { background: var(--orange-soft); color: var(--orange); border-color: transparent; }
+  .badge.red { background: var(--red-soft); color: var(--red); border-color: transparent; }
+  .badge.purple { background: var(--purple-soft); color: var(--purple); border-color: transparent; }
+
+  .btn {
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text-main);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    transition: all 0.15s ease;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  section {
+    margin-bottom: 44px;
+    scroll-margin-top: 20px;
+  }
+  h2.section-title {
+    font-size: 20px;
+    margin: 0 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section-desc {
+    margin: 0 0 18px;
+    color: var(--text-muted);
+    font-size: 13.5px;
+  }
+
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow);
+  }
+  .card h3 {
+    margin: 0 0 8px;
+    font-size: 15px;
+  }
+
+  .kpi-num {
+    font-size: 26px;
+    font-weight: 800;
+    font-family: var(--mono);
+    line-height: 1.2;
+  }
+  .kpi-label {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+
+  code, .mono {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--bg-code);
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+  pre {
+    margin: 10px 0 0;
+    padding: 12px 14px;
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-main);
+  }
+
+  /* Tab 和筛选条 */
+  .tabs, .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .search-box {
+    flex: 1;
+    min-width: 220px;
+    padding: 7px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-code);
+    color: var(--text-main);
+    font-size: 13px;
+  }
+  .search-box:focus { outline: none; border-color: var(--accent); }
+
+  /* SVG 容器 */
+  .svg-wrap {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    overflow-x: auto;
+    margin-bottom: 16px;
+  }
+  svg text {
+    font-family: var(--sans);
+  }
+  svg .svg-mono {
+    font-family: var(--mono);
+  }
+
+  /* 表格 */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-card);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    background: var(--bg-elevated);
+    font-weight: 700;
+    color: var(--text-muted);
+    position: sticky;
+    top: 0;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg-elevated); }
+
+  /* 柱状图 */
+  .bar-row {
+    display: grid;
+    grid-template-columns: 210px 1fr 64px;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .bar-track {
+    height: 10px;
+    background: var(--bg-code);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+  }
+
+  /* 职责切片卡片 */
+  .slice-card {
+    border-left: 4px solid var(--accent);
+  }
+  .slice-card.warn { border-left-color: var(--red); }
+  .slice-card.orange { border-left-color: var(--orange); }
+  .slice-card.green { border-left-color: var(--green); }
+  .slice-card.purple { border-left-color: var(--purple); }
+
+  .pill-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0;
+  }
+  .pill {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+  }
+  .pill .ln { color: var(--accent); margin-left: 4px; }
+
+  /* 清单 */
+  .check-item {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-card);
+    margin-bottom: 8px;
+    cursor: pointer;
+  }
+  .check-item input { margin-top: 3px; accent-color: var(--green); }
+  .check-item.checked { opacity: 0.7; border-color: var(--green); }
+
+  .callout {
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    margin: 12px 0;
+    font-size: 13px;
+  }
+  .callout.danger { border-left: 4px solid var(--red); background: var(--red-soft); }
+  .callout.info { border-left: 4px solid var(--accent); background: var(--accent-soft); }
+  .callout.tip { border-left: 4px solid var(--green); background: var(--green-soft); }
+
+  .legend {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    margin-bottom: 10px;
+    color: var(--text-muted);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+  @media (max-width: 980px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    .main { padding: 20px 16px 60px; }
+    .bar-row { grid-template-columns: 150px 1fr 54px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- 左侧目录导航 -->
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>SkyBlock ZH 模组手册</h1>
+      <div class="sub">核心业务全景 · 上帝类解剖 · DDD 拆分参考</div>
+    </div>
+
+    <div>
+      <div class="nav-group-title">结构与源码分析</div>
+      <nav class="nav-links" id="navLinks">
+        <a href="#overview" class="active">1. 仓库全景与分层架构</a>
+        <a href="#godclass">2. 上帝类 9 重职责解剖</a>
+        <a href="#flows">3. 五大核心业务流程</a>
+        <a href="#catalog">4. 核心类与 18 Mixin 速查</a>
+      </nav>
+      <div class="nav-group-title">重构与调试指南</div>
+      <nav class="nav-links">
+        <a href="#ddd">5. DDD 拆分方案对比</a>
+        <a href="#roadmap">6. 渐进拆分路线图</a>
+        <a href="#checklist">7. 高危雷区与 Debug 清单</a>
+      </nav>
+    </div>
+
+    <div class="sidebar-footer">
+      <div>基线提交：<code>cbb5ab3</code>（方案 2A + 3B 已落地）</div>
+      <div>目标版本：MC <code>26.2</code> / <code>26.3</code> (Fabric)</div>
+      <button class="btn" id="themeBtn" type="button">切换亮色 / 暗色主题</button>
+    </div>
+  </aside>
+
+  <!-- 主内容区 -->
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div style="font-size: 22px; font-weight: 800;">NPCTranslator (SkyBlock 中文翻译) 业务与架构学习图谱</div>
+        <div style="color: var(--text-muted); font-size: 13px;">基于 <code>src/main26/java</code> 全量 85 个源码文件实际扫描生成，含精确行号与 Debug 断点定位。</div>
+      </div>
+      <div class="topbar-meta">
+        <span class="badge blue">Fabric Client Mod</span>
+        <span class="badge purple">Java 25 虚拟线程</span>
+        <span class="badge red">上帝类 3,367 行</span>
+        <span class="badge green">已重构 Config/规则表</span>
+      </div>
+    </div>
+
+    <!-- 1. 全景总览 -->
+    <section id="overview">
+      <h2 class="section-title">1. 仓库全景与分层架构</h2>
+      <p class="section-desc">模组通过 18 个客户端 Mixin 与 Fabric 回调拦截 Minecraft / SkyHanni 渲染与消息，经过「本地规则 → 持久化词典 → 异步 AI 网关」三级链路处理后仅替换客户端显示文本。</p>
+
+      <div class="grid-4">
+        <div class="card">
+          <div class="kpi-num" style="color: var(--accent);">85</div>
+          <div class="kpi-label"><code>src/main26/java</code> Java 类总数</div>
+        </div>
+        <div class="card">
+          <div class="kpi-num" style="color: var(--red);">3,367</div>
+          <div class="kpi-label"><code>NPCTranslatorClient.java</code> 行数（占比极大）</div>
+        </div>
+        <div class="card">
+          <div class="kpi-num" style="color: var(--purple);">18</div>
+          <div class="kpi-label"><code>npc_translator.mixins.json</code> 客户端 Mixin</div>
+        </div>
+        <div class="card">
+          <div class="kpi-num" style="color: var(--green);">7 + 12</div>
+          <div class="kpi-label">已拆分的 7 个配置分区 + 12 个配置枚举</div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom: 16px;">
+        <div class="card">
+          <h3>总体运行时分层依赖图（现状）</h3>
+          <div class="svg-wrap" style="margin-top: 10px; margin-bottom: 0;">
+            <svg viewBox="0 0 620 420" width="100%" style="min-width: 540px;">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#8b949e"/>
+                </marker>
+                <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f85149"/>
+                </marker>
+              </defs>
+
+              <!-- Layer 1: 入口 -->
+              <rect x="15" y="12" width="590" height="62" rx="8" fill="rgba(88,166,255,0.12)" stroke="#58a6ff" stroke-width="1.5"/>
+              <text x="30" y="34" fill="#58a6ff" font-size="13" font-weight="700">1. 拦截与交互入口层 (Adapters / Mixins / GUI)</text>
+              <text x="30" y="56" fill="currentColor" font-size="11.5" class="svg-mono">18 Mixin (ItemStack/GuiGraphics/Hud/TabList/Chat/Command/Book/Hover) + HubScreen / ModConfigScreen</text>
+
+              <!-- 箭头 -->
+              <line x1="180" y1="74" x2="180" y2="102" stroke="#f85149" stroke-width="1.8" marker-end="url(#arrow-red)"/>
+              <line x1="460" y1="74" x2="460" y2="188" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+              <!-- Layer 2: 上帝类 -->
+              <rect x="15" y="104" width="350" height="72" rx="8" fill="rgba(248,81,73,0.15)" stroke="#f85149" stroke-width="2"/>
+              <text x="30" y="126" fill="#f85149" font-size="13.5" font-weight="800">2. 上帝类枢纽：NPCTranslatorClient (3367L)</text>
+              <text x="30" y="145" fill="currentColor" font-size="11">启动装配 · 命令 · 按键 · 聊天 · 提示框状态机 · 整页扫描</text>
+              <text x="30" y="162" fill="currentColor" font-size="11">AI HTTP 网关 · 来源/词典门面 · 采集桥接</text>
+
+              <!-- 双向箭头 -->
+              <line x1="210" y1="176" x2="210" y2="196" stroke="#f85149" stroke-width="1.5" marker-end="url(#arrow-red)"/>
+              <line x1="365" y1="140" x2="450" y2="205" stroke="#f85149" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-red)"/>
+
+              <!-- Layer 3: 场景编排 -->
+              <rect x="15" y="198" width="590" height="62" rx="8" fill="rgba(163,113,247,0.12)" stroke="#a371f7" stroke-width="1.5"/>
+              <text x="30" y="220" fill="#a371f7" font-size="13" font-weight="700">3. 场景编排层 (Use-case Coordinators)</text>
+              <text x="30" y="242" fill="currentColor" font-size="11.5" class="svg-mono">ItemLines · HudTranslator · ShardTooltipTranslator · BookText · HoverText · ChatBubbleManager</text>
+
+              <line x1="310" y1="260" x2="310" y2="282" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+              <!-- Layer 4: 领域规则 -->
+              <rect x="15" y="284" width="590" height="60" rx="8" fill="rgba(63,185,80,0.12)" stroke="#3fb950" stroke-width="1.5"/>
+              <text x="30" y="305" fill="#3fb950" font-size="13" font-weight="700">4. 本地领域规则与匹配层 (纯 Java 规则核心)</text>
+              <text x="30" y="326" fill="currentColor" font-size="11.5" class="svg-mono">PhraseMatcher/Book · ShardMatcher · TableNames · Glossary · TermFixes · HudText · RuntimeText · ScopedNames</text>
+
+              <line x1="310" y1="344" x2="310" y2="362" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+              <!-- Layer 5: 基础设施 -->
+              <rect x="15" y="364" width="590" height="48" rx="8" fill="rgba(210,153,34,0.12)" stroke="#d29922" stroke-width="1.5"/>
+              <text x="30" y="384" fill="#d29922" font-size="12.5" font-weight="700">5. 基础设施与持久化层</text>
+              <text x="30" y="402" fill="currentColor" font-size="11.5" class="svg-mono">TranslationEngine · TranslationDictionary · ModConfig(7分区) · ModPaths · ModLog · TextCollector · Coverage · TTS</text>
+            </svg>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>源码行数 Top 10（代码复杂度热力分布）</h3>
+          <div id="sizeChart" style="margin-top: 12px;"></div>
+          <div class="callout info" style="margin-top: 14px; margin-bottom: 0;">
+            <strong>观察结论：</strong>经过方案 2A+3B 重构后，<code>ModConfig</code> 已从 487 行瘦身到 <b>112 行</b>，静态规则表已外置到 <code>local_rules.json</code>。当前真正阻塞模块化理解的是 <b>NPCTranslatorClient (3367L)</b> 与耦合在根目录的 <b>PhraseMatcher (1296L)</b>。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 上帝类解剖 -->
+    <section id="godclass">
+      <h2 class="section-title">2. 上帝类 <code>NPCTranslatorClient.java</code>（3367 行）9 重职责解剖</h2>
+      <p class="section-desc">按 <code>NPCTranslatorClient.java</code> 当前精确行号（提交 <code>cbb5ab3</code>）切分全部字段与方法，点击上方过滤按钮可聚焦单条职责与外部依赖。</p>
+
+      <div class="filters" id="sliceFilters"></div>
+      <div class="grid-2" id="sliceContainer"></div>
+    </section>
+
+    <!-- 3. 五大业务流程 -->
+    <section id="flows">
+      <h2 class="section-title">3. 五大核心业务流程（含线程模型与断点指南）</h2>
+      <p class="section-desc">切换下方流程 Tab，查看端到端调用链路、线程切换边界（防止渲染线程卡顿与 ConcurrentModificationException）以及 Debug 建议断点。</p>
+
+      <div class="tabs" id="flowTabs"></div>
+      <div class="card" id="flowView"></div>
+    </section>
+
+    <!-- 4. 全仓核心类与 Mixin 速查 -->
+    <section id="catalog">
+      <h2 class="section-title">4. 全仓核心类与 18 个 Mixin 速查手册</h2>
+      <p class="section-desc">支持按模块分类过滤或按类名/职责/方法名实时检索。</p>
+
+      <div class="filters">
+        <input class="search-box" id="classSearch" type="text" placeholder="搜索类名、方法名、作用（如 ItemLines / SkyHanni / dict / ThreadLocal）...">
+        <div class="filters" id="catFilters" style="margin-bottom: 0;"></div>
+      </div>
+
+      <div class="table-wrap" style="margin-bottom: 22px;">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 210px;">类 / 文件</th>
+              <th style="width: 120px;">建议 DDD 分层</th>
+              <th style="width: 65px;">行数</th>
+              <th>业务职责描述</th>
+              <th style="width: 290px;">核心公开接口 / 入口</th>
+            </tr>
+          </thead>
+          <tbody id="classTableBody"></tbody>
+        </table>
+      </div>
+
+      <h3 style="margin: 0 0 10px; font-size: 16px;">18 个客户端 Mixin 注入点总览（<code>npc_translator.mixins.json</code>）</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 190px;">Mixin 类</th>
+              <th style="width: 240px;">拦截目标 (Minecraft / 模组)</th>
+              <th style="width: 250px;">注入点 (@Inject / Accessor)</th>
+              <th>委派出口</th>
+            </tr>
+          </thead>
+          <tbody id="mixinTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. DDD 拆分方案对比 -->
+    <section id="ddd">
+      <h2 class="section-title">5. DDD 架构拆分方案对比（3 套候选架构）</h2>
+      <p class="section-desc">结合 Minecraft Fabric 客户端开发特点（Mixin 入口静态回调、渲染线程零阻塞、跨版本反射兼容），以下给出三种不同粒度的 DDD 拆分方案供讨论决策。</p>
+
+      <div class="tabs" id="dddTabs"></div>
+      <div class="card" id="dddView"></div>
+    </section>
+
+    <!-- 6. 渐进演进路线图 -->
+    <section id="roadmap">
+      <h2 class="section-title">6. 推荐的 6 步渐进拆分路线图</h2>
+      <p class="section-desc">无论最终采纳方案 A、B 还是 C，都建议避免一次性重写，而是按「外围无状态 → IO 网关 → 独立业务上下文 → 提示框状态机 → 组合根收口」分 6 步平滑迁移，每步均可独立编译与实机回归。</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 85px;">阶段</th>
+              <th style="width: 190px;">抽离目标模块</th>
+              <th style="width: 220px;">从上帝类迁出的范围</th>
+              <th>核心改造动作</th>
+              <th style="width: 210px;">阶段验收标准</th>
+            </tr>
+          </thead>
+          <tbody id="roadmapBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 7. 高危雷区与 Debug 检查清单 -->
+    <section id="checklist">
+      <h2 class="section-title">7. 重构高危雷区与 Debug 实机检查清单</h2>
+      <p class="section-desc">以下 8 条不变量曾多次引发渲染卡顿、线程并发异常或误调 AI。拆分前建议先用这份清单结合断点走一遍游戏流程，拆分每一步后逐项勾选回归。</p>
+
+      <div class="callout danger">
+        <strong>特别提醒：</strong>切勿让 <code>PhraseMatcher</code> 与 <code>ShardPhraseMatcher</code> 的断行/归一化语义出现分歧；切勿在 <code>TranslationEngine</code> 消费者内部同步等待子任务（会死锁/耗尽并发槽位）。
+      </div>
+
+      <div id="checklistContainer"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+// ========== 1. 源码文件大小热力图数据（来自实际脚本统计） ==========
+const TOP_FILES = [
+  { name: "NPCTranslatorClient.java", lines: 3367, color: "#f85149" },
+  { name: "PhraseMatcher.java", lines: 1296, color: "#d29922" },
+  { name: "ShardPhraseMatcher.java", lines: 530, color: "#a371f7" },
+  { name: "engine/TranslationEngine.java", lines: 526, color: "#58a6ff" },
+  { name: "config/ModConfigScreen.java", lines: 521, color: "#58a6ff" },
+  { name: "HudTranslator.java", lines: 501, color: "#a371f7" },
+  { name: "HudText.java", lines: 484, color: "#3fb950" },
+  { name: "TextCollector.java", lines: 441, color: "#d29922" },
+  { name: "ItemLines.java", lines: 433, color: "#a371f7" },
+  { name: "RuntimeText.java", lines: 334, color: "#3fb950" }
+];
+
+// ========== 2. 上帝类 9 重职责切片（精确到 NPCTranslatorClient.java 行号） ==========
+const GOD_SLICES = [
+  {
+    id: "lifecycle",
+    title: "① 启动装配与生命周期管理",
+    severity: "warn",
+    targetLayer: "组合根 / Lifecycle",
+    summary: "负责 Fabric Client 入口初始化、服务装配、配置/数据热重载及进服退服清理。",
+    fields: ["config (L83)", "TRANSLATION_ENGINE (L84)", "lastErrorNotice (L139)"],
+    methods: [
+      "onInitializeClient() L190",
+      "initializeServices() L201",
+      "registerConnectionHandlers() L469",
+      "openSettings() L737",
+      "reloadConfig() L940",
+      "reloadData() L1110",
+      "clearRuntimeCaches() L1871"
+    ],
+    callers: ["Fabric Loader", "ModConfigScreen.java", "CommandInterceptMixin.java"],
+    notes: "重构最终目标：NPCTranslatorClient 仅保留此部分，瘦身为不到 150 行的 Composition Root。"
+  },
+  {
+    id: "commands",
+    title: "② 客户端命令与报错反馈",
+    severity: "green",
+    targetLayer: "Interface / Command",
+    summary: "注册 /translate 及全部子命令（find/forget/menus/forgetmenu/collect/coverage/report/debug/DeleteDict），以及 /translate setkey 与问题报告写入。",
+    fields: ["Fabric ClientCommandRegistrationCallback"],
+    methods: [
+      "registerCommands() L497",
+      "setApiKey(String) L751",
+      "report(Minecraft, String) L1603",
+      "notifyTranslationError(Throwable) L953"
+    ],
+    callers: ["CommandInterceptMixin.java", "ChatScreenMixin.java"],
+    notes: "几乎无核心业务状态，只调用 TranslationDictionary、TextCollector、Coverage、TranslationReport，最适合第一步抽离。"
+  },
+  {
+    id: "hotkeys",
+    title: "③ 按键注册与边缘触发状态机",
+    severity: "orange",
+    targetLayer: "Adapter / Input",
+    summary: "持有 9 个 KeyMapping 及上一帧按下状态布尔值，每 Tick 在 END_CLIENT_TICK 采样生成 *JustPressed 脉冲信号供提示框渲染消费。",
+    fields: [
+      "keyTranslateGoogle..menuKey (L87-94, L151-152)",
+      "*JustPressed / last*State (L117-130, L153-156)",
+      "TOGGLED_THIS_TICK (L114)",
+      "animationTick (L131)"
+    ],
+    methods: [
+      "registerKeyBindingsAndScreenHooks() L218",
+      "registerTickHandler() L411",
+      "isKeyCurrentlyDown(KeyMapping) L1568",
+      "isCtrlDown() L2852",
+      "isShiftDown() L3262",
+      "getKeyName() L3177"
+    ],
+    callers: ["handleTooltipStateAndRender() L2535", "tickPageTranslation() L1515"],
+    notes: "218-272 行含跨版本 KeyMapping.Category 反射适配逻辑；抽成 HotkeyInputTracker 后提示框状态机将清爽很多。"
+  },
+  {
+    id: "gateway",
+    title: "④ AI 翻译网关与多厂商协议适配",
+    severity: "warn",
+    targetLayer: "Infrastructure / AI Gateway",
+    summary: "封装 HttpClient 与 Gson，实现 6 种服务商（Google / Gemini / Groq / Mistral / OpenRouter / Custom OpenAI 兼容）的请求构建、Prompt 拼装、响应解析与内存缓存，并通过 TranslationEngine 执行异步调度。",
+    fields: [
+      "HTTP_CLIENT (L85)",
+      "GSON (L86)",
+      "TRANSLATION_MEMORY_CACHE (L97)",
+      "CHAT_CONTEXT (L137)"
+    ],
+    methods: [
+      "getTranslatedTextRaw(...) L1990 (330行!)",
+      "buildSystemPrompt(...) L2320",
+      "extractChatContent(String) L2349",
+      "apiErrorMessage(String) L2377",
+      "getTranslatedTextAsync(...) L1968/1973",
+      "getTranslatedText(...) L1947",
+      "awaitTranslation(...) L1952",
+      "translateBatch(...) L1026",
+      "translateBatchAsync(...) L1032",
+      "translateChatInputAsync(...) L978",
+      "isCustomConfigured() L948",
+      "isProviderUsable(...) L1004"
+    ],
+    callers: ["HudTranslator.java", "ItemLines.java", "ChatScreenMixin.java", "handleTranslation L781", "translatePage L1664"],
+    notes: "内部强耦合 TranslationEngine.submit 与 ThreadLocal(MENU_CONTEXT/CHAT_CONTEXT) 跨线程捕获与 finally 清理。拆成 AiTranslationGateway 是降复杂度的关键一刀。"
+  },
+  {
+    id: "chat",
+    title: "⑤ 聊天消息、NPC 上下文与分段交互保留",
+    severity: "purple",
+    targetLayer: "Application / Chat",
+    summary: "监听入站系统/NPC聊天消息，执行固定短语直译、词典自动展示、按 ClickEvent/HoverEvent 分段异步翻译、原位替换聊天栏条目、维护最近 NPC 发言上下文及触发气泡/TTS。",
+    fields: [
+      "ORIGINAL_MESSAGES (L109)",
+      "MESSAGE_ID_TO_BASE64 (L113)",
+      "messageCounter (L111)",
+      "RECENT_NPC_LINES (L136)",
+      "NpcLine / ChatSegment (L3360, L3364)"
+    ],
+    methods: [
+      "registerChatHandler() L322",
+      "handleTranslation(String) L781",
+      "handleRetranslate(String) L764",
+      "handleRevert(String, String) L1040",
+      "translateChatFixed(Component) L1338",
+      "storedChatTranslation(Component, String) L1402",
+      "splitByEvents(Component) L1464",
+      "replaceMessageInChat(...) L2404",
+      "npcContext(String) L2465",
+      "translateSegment(...) L1892",
+      "translateChatCached(...) L1923",
+      "rememberNpcLine(...) L1381"
+    ],
+    callers: ["CommandInterceptMixin (/translate_npc, /retranslate_npc, /revert_npc)", "ChatBubbleManager"],
+    notes: "核心难点在于 splitByEvents 保留 Hypixel 点击按钮与悬停事件，以及 replaceMessageInChat 通过 ChatHudAccessor 替换已发送消息。"
+  },
+  {
+    id: "tooltip",
+    title: "⑥ 物品提示框状态机与渲染后处理",
+    severity: "warn",
+    targetLayer: "Application / Tooltip",
+    summary: "管理每件物品的悬停缓存、挂起状态、还原状态、强刷 AI 状态、按键切换、额外模组行翻译、附魔副标题与操作提示脚注追加，以及通用 Tooltip 渲染拦截。",
+    fields: [
+      "ITEM_CACHE (L99)",
+      "ITEM_LINE_MAP (L102)",
+      "PENDING_ITEMS (L103)",
+      "PROCESSED_TOOLTIPS (L107)",
+      "REVERTED_ITEMS (L110)",
+      "ACTIVE_TRANSLATED_ITEMS (L116)",
+      "FORCE_AI_ITEMS (L134)",
+      "TRANSLATED_PROVIDER_CACHE (L96)",
+      "MOD_TRANSLATED / EXTRA_PENDING / EXTRA_LAST (L181-187)"
+    ],
+    methods: [
+      "handleItemTooltip(ItemStack, List) L1077",
+      "handleTooltipStateAndRender(List, String) L2535",
+      "triggerTranslation(List, String, Provider) L2887",
+      "processRenderedTooltip(List) L1176",
+      "handleGeneralTooltip(List) L1182",
+      "processRenderedTooltip0(List) L3288",
+      "translateForeignLines(...) L2506",
+      "translateExtraLines(...) L3032",
+      "appendNameSubtitle(...) L3189",
+      "appendEnchantHints(...) L3220",
+      "renderShortcutsFooter(...) L3141",
+      "forgetTooltipLines(...) L2874"
+    ],
+    callers: ["ItemStackMixin.java", "GuiGraphicsMixin.java", "HubScreen.java (直接读写 ITEM_CACHE/ITEM_LINE_MAP)"],
+    notes: "2535-2850 行存在 6 个 Provider 几乎相同的 if 分支！重构时用 Map/枚举驱动即可大幅消肿。"
+  },
+  {
+    id: "pagescan",
+    title: "⑦ 整页容器扫描与进度条覆盖层",
+    severity: "purple",
+    targetLayer: "Application / PageScan",
+    summary: "在容器界面（箱子菜单）按 M 键或自动检测菜单页面变更时，采集全页槽位 Tooltip 缺失模板并统一提交批量翻译，在 ScreenEvents.afterExtract 绘制进度条。",
+    fields: [
+      "MENU_CONTEXT (L146)",
+      "pageRunning / pageScanTick / lastPageSignature (L157-159)",
+      "PAGE_EMPTY (L160)",
+      "pageItems / pageLinesDone / pageLinesTotal (L163-165)",
+      "pageResult / pageResultColor / pageResultUntil (L166-168)"
+    ],
+    methods: [
+      "tickPageTranslation(Minecraft) L1515",
+      "collectMenu(Minecraft, ...) L1619",
+      "translatePage(Minecraft, ...) L1664",
+      "drawPageProgress(GuiGraphicsExtractor) L1301",
+      "currentMenu() L1292",
+      "menuKey(Screen) L1807",
+      "itemCacheKey(ItemStack) L1823"
+    ],
+    callers: ["ItemLines.java (MENU_CONTEXT)", "TranslationReport.java (currentMenu)"],
+    notes: "collectMenu 期间会将 COLLECTING 置为 true，防止触发 ItemStackMixin 内部渲染/统计副作用。"
+  },
+  {
+    id: "policy",
+    title: "⑧ 译文来源策略与词典命名空间门面",
+    severity: "green",
+    targetLayer: "Domain / Policy",
+    summary: "封装 TranslationSource（仅校对表 / 校对表+社区语料 / 含AI）准入判断、menu 维度词典命名空间拼接/回退查询、语言代码归一化。",
+    fields: ["dataSource (L142)"],
+    methods: [
+      "source() L1118",
+      "loadedSource() L1105",
+      "corpusAllowed() L1100",
+      "aiAllowed() L999",
+      "dictGet(String, Provider, String) L1124",
+      "dictNs(Provider, String) L1134",
+      "getEffectiveLanguageCode() L1221",
+      "targetLanguageName(String) L969",
+      "isItemTranslationEnabled() L747",
+      "isChatInputTranslationEnabled() L974"
+    ],
+    callers: ["Glossary", "PatternRules", "PhraseBook", "TranslationDictionary", "ItemLines", "HudTranslator", "TextToSpeech", "ModConfigScreen"],
+    notes: "这是全仓被最多外部类反向依赖的部分！应该作为独立 Domain Policy 最早抽离，斩断其他类对上帝类的反向依赖。"
+  },
+  {
+    id: "collector",
+    title: "⑨ 文本采集协同桥接",
+    severity: "orange",
+    targetLayer: "Infrastructure / Telemetry",
+    summary: "控制 Tooltip 原文采集防重入标志 COLLECTING，以及采集去重时间戳状态。",
+    fields: [
+      "COLLECTING (L150)",
+      "lastCollectedItemLines / lastCollectedItemAt (L170-171)",
+      "collectTick / lastCollectSignature (L173-174)"
+    ],
+    methods: [
+      "collectTooltip(List) L1142",
+      "collectEnabled() L1168",
+      "collectRenderedTooltip(List) L3338"
+    ],
+    callers: ["ItemStackMixin.java", "TextCollector.java"],
+    notes: "应直接内聚回 TextCollector 或独立的 CollectionSession 上下文中。"
+  }
+];
+
+// ========== 3. 五大业务流程与 SVG ==========
+const FLOWS = [
+  {
+    id: "item",
+    title: "1. 物品提示框翻译流程",
+    tag: "主流程 · 热路径",
+    desc: "当玩家鼠标悬停或容器界面获取物品 Tooltip 时触发。严格保证主线程 O(1) 读缓存不阻塞渲染，异步线程先走本地短语库与词典，仅对缺失模板并发请求 AI，最后还原数字并按中文像素宽度重新折行。",
+    svg: `<svg viewBox="0 0 920 290" width="100%" style="min-width: 820px;">
+      <defs>
+        <marker id="arr1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="#8b949e"/></marker>
+      </defs>
+      <!-- 泳道背景 -->
+      <rect x="10" y="10" width="900" height="120" rx="8" fill="rgba(88,166,255,0.08)" stroke="#58a6ff" stroke-dasharray="4 3"/>
+      <text x="22" y="28" fill="#58a6ff" font-size="11.5" font-weight="700">MC 客户端主线程 / 渲染线程 (绝对禁止阻塞网络 I/O)</text>
+
+      <rect x="10" y="145" width="900" height="135" rx="8" fill="rgba(63,185,80,0.08)" stroke="#3fb950" stroke-dasharray="4 3"/>
+      <text x="22" y="163" fill="#3fb950" font-size="11.5" font-weight="700">后台异步任务 + TranslationEngine 虚拟线程消费者</text>
+
+      <!-- 主线程节点 -->
+      <rect x="24" y="42" width="145" height="68" rx="7" fill="var(--bg-card)" stroke="#58a6ff"/>
+      <text x="34" y="62" fill="currentColor" font-size="12" font-weight="700">ItemStackMixin</text>
+      <text x="34" y="80" fill="var(--text-muted)" font-size="10.5" class="svg-mono">getTooltipLines RETURN</text>
+      <text x="34" y="96" fill="var(--text-muted)" font-size="10.5">采集原文 + 记原图快照</text>
+
+      <line x1="169" y1="76" x2="195" y2="76" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr1)"/>
+
+      <rect x="197" y="42" width="175" height="68" rx="7" fill="var(--bg-card)" stroke="#58a6ff"/>
+      <text x="207" y="62" fill="currentColor" font-size="12" font-weight="700">handleTooltipStateAndRender</text>
+      <text x="207" y="80" fill="var(--text-muted)" font-size="10.5">检查 N/V/Ctrl+N 边沿脉冲</text>
+      <text x="207" y="96" fill="var(--text-muted)" font-size="10.5">命中 ITEM_CACHE 直接替换</text>
+
+      <line x1="372" y1="76" x2="400" y2="76" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr1)"/>
+
+      <rect x="402" y="42" width="150" height="68" rx="7" fill="var(--bg-card)" stroke="#58a6ff"/>
+      <text x="412" y="62" fill="currentColor" font-size="12" font-weight="700">triggerTranslation</text>
+      <text x="412" y="80" fill="var(--text-muted)" font-size="10.5">拷贝 tooltipSnapshot</text>
+      <text x="412" y="96" fill="var(--text-muted)" font-size="10.5">入 PENDING_ITEMS</text>
+
+      <line x1="552" y1="76" x2="700" y2="76" stroke="#8b949e" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#arr1)"/>
+      <text x="562" y="68" fill="var(--text-muted)" font-size="10">每帧追加附魔提示/操作角标</text>
+
+      <rect x="702" y="42" width="190" height="68" rx="7" fill="var(--bg-card)" stroke="#58a6ff"/>
+      <text x="712" y="62" fill="currentColor" font-size="12" font-weight="700">GuiGraphicsMixin</text>
+      <text x="712" y="80" fill="var(--text-muted)" font-size="10.5" class="svg-mono">processRenderedTooltip</text>
+      <text x="712" y="96" fill="var(--text-muted)" font-size="10.5">补译其他模组行 + Report</text>
+
+      <!-- 主线程 -> 异步 -->
+      <line x1="475" y1="110" x2="475" y2="178" stroke="#3fb950" stroke-width="1.8" marker-end="url(#arr1)"/>
+      <text x="482" y="138" fill="#3fb950" font-size="10">CompletableFuture.runAsync</text>
+
+      <!-- 异步节点 -->
+      <rect x="24" y="180" width="185" height="80" rx="7" fill="var(--bg-card)" stroke="#3fb950"/>
+      <text x="34" y="200" fill="currentColor" font-size="12" font-weight="700">ItemLines.plan()</text>
+      <text x="34" y="218" fill="var(--text-muted)" font-size="10.5">1) 碎片/过滤菜单/附魔/短语库</text>
+      <text x="34" y="234" fill="var(--text-muted)" font-size="10.5">2) 折行合并为完整英文段落</text>
+      <text x="34" y="250" fill="var(--text-muted)" font-size="10.5">3) 数字归一化模板 {0},{1}</text>
+
+      <line x1="209" y1="220" x2="235" y2="220" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr1)"/>
+
+      <rect x="237" y="180" width="190" height="80" rx="7" fill="var(--bg-card)" stroke="#3fb950"/>
+      <text x="247" y="200" fill="currentColor" font-size="12" font-weight="700">collectMissing &amp; translate</text>
+      <text x="247" y="218" fill="var(--text-muted)" font-size="10.5">查 provider@menu -&gt; 共享词典</text>
+      <text x="247" y="234" fill="var(--text-muted)" font-size="10.5">未命中且 aiAllowed() 时提交</text>
+      <text x="247" y="250" fill="var(--text-muted)" font-size="10.5" class="svg-mono">translateBatchAsync (25行/批)</text>
+
+      <line x1="427" y1="220" x2="455" y2="220" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr1)"/>
+
+      <rect x="457" y="180" width="195" height="80" rx="7" fill="var(--bg-card)" stroke="#d29922"/>
+      <text x="467" y="200" fill="#d29922" font-size="12" font-weight="700">TranslationEngine</text>
+      <text x="467" y="218" fill="var(--text-muted)" font-size="10.5">有界 FIFO + 自动并发升降</text>
+      <text x="467" y="234" fill="var(--text-muted)" font-size="10.5">携带 MENU_CONTEXT 写入词典</text>
+      <text x="467" y="250" fill="var(--text-muted)" font-size="10.5">失败行原始文本不缓存重试一次</text>
+
+      <line x1="652" y1="220" x2="680" y2="220" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr1)"/>
+
+      <rect x="682" y="180" width="210" height="80" rx="7" fill="var(--bg-card)" stroke="#3fb950"/>
+      <text x="692" y="200" fill="currentColor" font-size="12" font-weight="700">ItemLines.assemble()</text>
+      <text x="692" y="218" fill="var(--text-muted)" font-size="10.5">还原数字 + TermFixes 二次修正</text>
+      <text x="692" y="234" fill="var(--text-muted)" font-size="10.5">PhraseMatcher.layout() 按像素折行</text>
+      <text x="692" y="250" fill="var(--text-muted)" font-size="10.5">写入 ITEM_CACHE 供下帧绘制</text>
+
+      <!-- 异步回写箭头 -->
+      <path d="M 787 180 L 787 132 L 285 132 L 285 112" fill="none" stroke="#3fb950" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr1)"/>
+    </svg>`,
+    steps: [
+      "<strong>Mixin 拦截起点</strong>：<code>ItemStackMixin</code> 注入 <code>ItemStack.getTooltipLines</code> 尾部。若 <code>COLLECTING.get()</code> 为 true（整页收集或采样期），只走 <code>collectTooltip</code> 不触发状态机。",
+      "<strong>状态切换</strong>：<code>handleTooltipStateAndRender</code> 检测 <code>N</code>（CUSTOM 键）或 <code>V</code>（还原键），按下 <code>Ctrl/Shift + N</code> 时加入 <code>FORCE_AI_ITEMS</code> 跳过短语库并抹除旧词典强制重译。",
+      "<strong>本地优先规划</strong>：<code>ItemLines.plan()</code> 先识别 Bazaar 碎片（<code>ShardTooltipTranslator</code>）、筛选菜单覆盖、附魔行（<code>EnchantHints</code>）、固定短语库（<code>PhraseBook</code>），对被 Hypixel 硬折行的英文描述合并后再归一化数字为 <code>{0}</code>。",
+      "<strong>去重批译与像素折行</strong>：未命中本地与词典的行每 25 行分批送入 <code>translateBatchAsync</code>（携带 <code>MENU_CONTEXT</code> 隔离命名空间）；<code>ItemLines.assemble()</code> 用 <code>PhraseMatcher.layout</code> 按目标像素宽度自动折行。",
+      "<strong>二阶段兜底与报告</strong>：其他模组（如 SkyHanni/NEU）在更晚阶段追加的提示行由 <code>GuiGraphicsMixin</code> 进入 <code>processRenderedTooltip</code> 补译，同时调用 <code>TranslationReport.shown</code> 记录完整显示结果。"
+    ],
+    breakpoints: [
+      { where: "ItemStackMixin.java", target: "getTooltipLines 尾注入", why: "观察进入模组的原始 Tooltip 行与 COLLECTING 重入保护" },
+      { where: "NPCTranslatorClient.java:L2535", target: "handleTooltipStateAndRender", why: "观察按键触发、ITEM_CACHE 命中与强制重译分支" },
+      { where: "NPCTranslatorClient.java:L2887", target: "triggerTranslation", why: "观察 tooltipSnapshot 复制与异步任务启动前的状态" },
+      { where: "ItemLines.java:L38 / L177", target: "plan() / assemble()", why: "检查折行合并、数字模板 {0} 归一化与中文像素折行是否正确" }
+    ]
+  },
+  {
+    id: "pagescan",
+    title: "2. 整页容器扫描与进度渲染",
+    tag: "箱子菜单 · 批处理",
+    desc: "打开 SkyBlock 箱子菜单（如 Bazaar / Auction / Skills / Pets）时，按 M 键或开启自动整页翻译后，模组会遍历全部容器槽位汇总缺失文本模板一次性批译，并在界面绘制实时进度条。",
+    svg: `<svg viewBox="0 0 900 210" width="100%" style="min-width: 780px;">
+      <defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="#8b949e"/></marker></defs>
+      <rect x="20" y="30" width="155" height="70" rx="7" fill="var(--bg-card)" stroke="#58a6ff"/>
+      <text x="30" y="52" fill="currentColor" font-size="12" font-weight="700">tickPageTranslation</text>
+      <text x="30" y="70" fill="var(--text-muted)" font-size="10.5">监听 M 键 / 菜单签名变化</text>
+      <text x="30" y="86" fill="var(--text-muted)" font-size="10.5">防抖约 6 tick 后扫描</text>
+
+      <line x1="175" y1="65" x2="205" y2="65" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+      <rect x="207" y="30" width="175" height="70" rx="7" fill="var(--bg-card)" stroke="#58a6ff"/>
+      <text x="217" y="52" fill="currentColor" font-size="12" font-weight="700">COLLECTING = true</text>
+      <text x="217" y="70" fill="var(--text-muted)" font-size="10.5">提取所有非空槽位 Tooltip</text>
+      <text x="217" y="86" fill="var(--text-muted)" font-size="10.5">同步调用 TextCollector</text>
+
+      <line x1="382" y1="65" x2="412" y2="65" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+      <rect x="414" y="30" width="215" height="70" rx="7" fill="var(--bg-card)" stroke="#3fb950"/>
+      <text x="424" y="52" fill="currentColor" font-size="12" font-weight="700">translatePage (异步)</text>
+      <text x="424" y="70" fill="var(--text-muted)" font-size="10.5">全部槽位 ItemLines.plan() 去重</text>
+      <text x="424" y="86" fill="var(--text-muted)" font-size="10.5">按 currentMenu() 隔离写入词典</text>
+
+      <line x1="629" y1="65" x2="660" y2="65" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+      <rect x="662" y="30" width="215" height="70" rx="7" fill="var(--bg-card)" stroke="#a371f7"/>
+      <text x="672" y="52" fill="currentColor" font-size="12" font-weight="700">状态联动与进度渲染</text>
+      <text x="672" y="70" fill="var(--text-muted)" font-size="10.5">清 ITEM_CACHE 触发刷新</text>
+      <text x="672" y="86" fill="var(--text-muted)" font-size="10.5">afterExtract -&gt; drawPageProgress</text>
+
+      <rect x="20" y="130" width="857" height="54" rx="7" fill="var(--bg-elevated)" stroke="var(--border)"/>
+      <text x="35" y="153" fill="var(--orange)" font-size="12" font-weight="700">关键状态控制：</text>
+      <text x="140" y="153" fill="currentColor" font-size="11.5">pageRunning 防止重复并发整页翻译；PAGE_EMPTY 缓存纯本地已覆盖的菜单避免空扫；</text>
+      <text x="35" y="172" fill="var(--text-muted)" font-size="11.5">pageLinesDone (AtomicInteger) / pageLinesTotal 驱动 drawPageProgress(L1301) 绘制顶部进度条。</text>
+    </svg>`,
+    steps: [
+      "<strong>触发扫描</strong>：在 <code>AbstractContainerScreen</code> 中按下 <code>M</code> 键，或当前页面槽位内容签名改变（如翻页）时，<code>tickPageTranslation</code> 触发整页扫描。",
+      "<strong>无副作用采集快照</strong>：通过 <code>COLLECTING.set(true)</code> 读取每个槽位的 <code>getTooltipLines</code>，防止提前触发单个物品翻译逻辑。",
+      "<strong>跨物品全局去重</strong>：将几十个槽位的所有提示行统一做 <code>ItemLines.plan()</code> 并汇入同一个 <code>LinkedHashSet</code>，同类属性行仅请求 AI 一次，大幅节省 Token 与延迟。",
+      "<strong>菜单命名空间写入</strong>：将 <code>currentMenu()</code>（如 <code>Bazaar ➜ Mining</code>）作为 <code>MENU_CONTEXT</code> 传入 AI 翻译，译文写入 <code>CUSTOM@Bazaar ➜ Mining</code> 避免同词在不同菜单语义串味。"
+    ],
+    breakpoints: [
+      { where: "NPCTranslatorClient.java:L1515", target: "tickPageTranslation", why: "检查菜单签名计算、防抖逻辑及自动/手动触发分支" },
+      { where: "NPCTranslatorClient.java:L1664", target: "translatePage", why: "查看整页去重批数、缺失行数统计及完成回调" },
+      { where: "NPCTranslatorClient.java:L1301", target: "drawPageProgress", why: "观察 ScreenEvents.afterExtract 进度条绘制状态" }
+    ]
+  },
+  {
+    id: "chat",
+    title: "3. 聊天、NPC 气泡、TTS 与输入框反译",
+    tag: "交互保真 · 伪命令",
+    desc: "聊天翻译同时保护 Hypixel 交互按钮（ClickEvent / HoverEvent）不被破坏，并通过本地伪命令 /translate_npc &lt;id&gt; 触发翻译或切换原文，联动头顶聊天气泡和语音朗读。",
+    svg: `<svg viewBox="0 0 920 265" width="100%" style="min-width: 820px;">
+      <defs><marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="#8b949e"/></marker></defs>
+      <!-- 入站 -->
+      <rect x="20" y="20" width="175" height="72" rx="7" fill="var(--bg-card)" stroke="#58a6ff"/>
+      <text x="30" y="40" fill="currentColor" font-size="12" font-weight="700">MODIFY_GAME (L323)</text>
+      <text x="30" y="57" fill="var(--text-muted)" font-size="10.5">1) translateChatFixed 固定句</text>
+      <text x="30" y="73" fill="var(--text-muted)" font-size="10.5">2) storedChatTranslation 词典</text>
+      <text x="30" y="88" fill="var(--text-muted)" font-size="10.5">3) 附带 [翻译] 按钮/自动翻译</text>
+
+      <line x1="195" y1="56" x2="225" y2="56" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+      <rect x="227" y="20" width="190" height="72" rx="7" fill="var(--bg-card)" stroke="#a371f7"/>
+      <text x="237" y="40" fill="currentColor" font-size="12" font-weight="700">CommandInterceptMixin</text>
+      <text x="237" y="57" fill="var(--text-muted)" font-size="10.5">拦截 /translate_npc &lt;id&gt;</text>
+      <text x="237" y="73" fill="var(--text-muted)" font-size="10.5">拦截 /retranslate_npc, /revert_npc</text>
+      <text x="237" y="88" fill="var(--text-muted)" font-size="10.5">不发往 Hypixel 服务端！</text>
+
+      <line x1="417" y1="56" x2="447" y2="56" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+      <rect x="449" y="20" width="215" height="72" rx="7" fill="var(--bg-card)" stroke="#3fb950"/>
+      <text x="459" y="40" fill="currentColor" font-size="12" font-weight="700">handleTranslation (L781)</text>
+      <text x="459" y="57" fill="var(--text-muted)" font-size="10.5">splitByEvents 拆段保 ClickEvent</text>
+      <text x="459" y="73" fill="var(--text-muted)" font-size="10.5">npcContext 拼最近 NPC 上下文</text>
+      <text x="459" y="88" fill="var(--text-muted)" font-size="10.5">异步走 TranslationEngine</text>
+
+      <line x1="664" y1="56" x2="694" y2="56" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+      <rect x="696" y="20" width="204" height="72" rx="7" fill="var(--bg-card)" stroke="#58a6ff"/>
+      <text x="706" y="40" fill="currentColor" font-size="12" font-weight="700">client.execute 原位替换</text>
+      <text x="706" y="57" fill="var(--text-muted)" font-size="10.5">replaceMessageInChat 替换栏内消息</text>
+      <text x="706" y="73" fill="var(--text-muted)" font-size="10.5">ChatBubbleManager.onComplete</text>
+      <text x="706" y="88" fill="var(--text-muted)" font-size="10.5">TextToSpeech.speak 朗读</text>
+
+      <!-- 下行两条分支 -->
+      <rect x="20" y="135" width="420" height="105" rx="7" fill="var(--bg-elevated)" stroke="var(--border)"/>
+      <text x="35" y="158" fill="#58a6ff" font-size="12.5" font-weight="700">NPC 头顶气泡分支 (ChatBubble)</text>
+      <text x="35" y="178" fill="currentColor" font-size="11.5">1. ChatBubbleManager.onChatMessage 解析 [NPC] 说话者与坐标</text>
+      <text x="35" y="198" fill="currentColor" font-size="11.5">2. 翻译完成后更新对应 msgId 气泡内容并延长停留时长</text>
+      <text x="35" y="218" fill="currentColor" font-size="11.5">3. ChatComponentMixin -&gt; ChatBubbleRenderer.render() 叠加绘制</text>
+
+      <rect x="460" y="135" width="440" height="105" rx="7" fill="var(--bg-elevated)" stroke="var(--border)"/>
+      <text x="475" y="158" fill="#3fb950" font-size="12.5" font-weight="700">聊天输入框中文 -&gt; 英文反译 (ChatScreenMixin)</text>
+      <text x="475" y="178" fill="currentColor" font-size="11.5">1. 打开聊天框输入中文，触发快捷键 / 预览</text>
+      <text x="475" y="198" fill="currentColor" font-size="11.5">2. translateChatInputAsync 使用 buildChatInputSystemPrompt</text>
+      <text x="475" y="218" fill="currentColor" font-size="11.5">3. 结合 Glossary 术语表翻为地道 Hypixel 英文供直接发送</text>
+    </svg>`,
+    steps: [
+      "<strong>三层拦截策略</strong>：在 <code>registerChatHandler</code> 中，依次尝试 <code>translateChatFixed</code>（规则+短语库直出）和 <code>storedChatTranslation</code>（词典历史命中），均未命中才生成 <code>msgId</code> 并保存原消息至 <code>ORIGINAL_MESSAGES</code>。",
+      "<strong>本地伪命令机制</strong>：模组不发送任何包给 Hypixel，而是通过 <code>CommandInterceptMixin</code> 拦截 <code>/translate_npc</code>、<code>/retranslate_npc</code>、<code>/revert_npc</code> 及 <code>/translate setkey</code> 并 <code>ci.cancel()</code>。",
+      "<strong>交互事件分段保护</strong>：<code>splitByEvents</code> 把同一条消息里带不同 <code>ClickEvent</code> / <code>HoverEvent</code> 的片段拆开单独翻译再重装，防止「[YES] / [NO]」按钮丢失点击命令。",
+      "<strong>NPC 对话上下文</strong>：<code>npcContext(msgId)</code> 会附上同一 NPC 在 45 秒内的前几句话作为 <code>CHAT_CONTEXT</code>，让 AI 译文语气前后连贯。"
+    ],
+    breakpoints: [
+      { where: "NPCTranslatorClient.java:L323", target: "MODIFY_GAME lambda", why: "观察聊天消息进入模组的先后过滤顺序" },
+      { where: "CommandInterceptMixin.java", target: "sendCommand / sendUnattendedCommand", why: "确认本地点击按钮如何路由回客户端方法" },
+      { where: "NPCTranslatorClient.java:L781", target: "handleTranslation", why: "观察分段策略、异步回调及 ChatHudAccessor 原位替换" },
+      { where: "ChatBubbleManager.java:L31 / L133", target: "onChatMessage / onTranslationComplete", why: "排查 NPC 头顶气泡是否匹配到实体/时间窗口" }
+    ]
+  },
+  {
+    id: "hud",
+    title: "4. HUD / 世界标签 / 书本 / 悬停 / SkyHanni 零阻塞模型",
+    tag: "多表面 · 零卡顿",
+    desc: "计分板、Tab 列表、Boss 血条、屏幕标题、全息文字、书本和 SkyHanni 紧凑 Tab 每帧都会被频繁调用。渲染路径严禁等网络：只做 O(1) 本地规则+缓存查询，未命中入队每 2 秒后台批译。",
+    svg: `<svg viewBox="0 0 920 230" width="100%" style="min-width: 820px;">
+      <defs><marker id="arr4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="#8b949e"/></marker></defs>
+      <rect x="20" y="20" width="230" height="100" rx="7" fill="var(--bg-card)" stroke="#58a6ff"/>
+      <text x="30" y="42" fill="#58a6ff" font-size="12" font-weight="700">9 类渲染/UI Mixin 入口</text>
+      <text x="30" y="60" fill="var(--text-muted)" font-size="10.5">HudMixin (计分板/Title/ActionBar)</text>
+      <text x="30" y="76" fill="var(--text-muted)" font-size="10.5">TabListMixin + SkyHanniTab*Mixin</text>
+      <text x="30" y="92" fill="var(--text-muted)" font-size="10.5">BossHealth / ContainerTitle / Entity</text>
+      <text x="30" y="108" fill="var(--text-muted)" font-size="10.5">TextDisplay / WidgetTooltip</text>
+
+      <line x1="250" y1="70" x2="285" y2="70" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr4)"/>
+
+      <rect x="287" y="20" width="265" height="100" rx="7" fill="var(--bg-card)" stroke="#a371f7"/>
+      <text x="297" y="42" fill="#a371f7" font-size="12" font-weight="700">HudTranslator (帧内即时返回)</text>
+      <text x="297" y="60" fill="currentColor" font-size="11">1) 查本地: HudText / ScopedNames /</text>
+      <text x="297" y="76" fill="currentColor" font-size="11">   RuntimeText / PhraseBook / TableNames</text>
+      <text x="297" y="92" fill="currentColor" font-size="11">2) 查内存 cache &amp; TranslationDictionary</text>
+      <text x="297" y="108" fill="#d29922" font-size="11">3) 未命中-&gt;入队 (不阻塞！直接回原文)</text>
+
+      <line x1="552" y1="70" x2="587" y2="70" stroke="#3fb950" stroke-width="1.5" marker-end="url(#arr4)"/>
+
+      <rect x="589" y="20" width="305" height="100" rx="7" fill="var(--bg-card)" stroke="#3fb950"/>
+      <text x="599" y="42" fill="#3fb950" font-size="12" font-weight="700">后台调度器 (每 2 秒批译刷新)</text>
+      <text x="599" y="60" fill="var(--text-muted)" font-size="10.5">当 aiAllowed() 时排空待译队列</text>
+      <text x="599" y="76" fill="var(--text-muted)" font-size="10.5">调用 NPCTranslatorClient.translateBatch()</text>
+      <text x="599" y="92" fill="var(--text-muted)" font-size="10.5">写回词典与 HudTranslator 缓存</text>
+      <text x="599" y="108" fill="var(--text-muted)" font-size="10.5">下一帧渲染自动命中中文</text>
+
+      <!-- 书本与悬停 -->
+      <rect x="20" y="145" width="420" height="65" rx="7" fill="var(--bg-elevated)" stroke="var(--border)"/>
+      <text x="35" y="168" fill="currentColor" font-size="12" font-weight="700">BookAccessMixin -&gt; BookText.page()</text>
+      <text x="35" y="188" fill="var(--text-muted)" font-size="11">逐段采集（位置标记“书本”），仅查术语表/短语库；含交互事件页面只采不换。</text>
+
+      <rect x="460" y="145" width="434" height="65" rx="7" fill="var(--bg-elevated)" stroke="var(--border)"/>
+      <text x="475" y="168" fill="currentColor" font-size="12" font-weight="700">HoverTextMixin -&gt; HoverText.text()</text>
+      <text x="475" y="188" fill="var(--text-muted)" font-size="11">处理聊天与组件 show_text 悬停提示，按“悬停提示”采集并做合并折行翻译。</text>
+    </svg>`,
+    steps: [
+      "<strong>渲染零阻塞契约</strong>：<code>HudTranslator</code> 的所有公开方法（<code>sidebarRow</code>、<code>tabText</code>、<code>bossBar</code>、<code>worldText</code>、<code>modText</code> 等）必须在微秒级返回，如果既不在本地规则里又不在词典缓存里，仅将模板塞进异步队列后直接返回原文。",
+      "<strong>表面差异化本地规则</strong>：<code>HudText</code> 处理计分板、Tab 统计项和 Boss 栏；<code>ScopedNames</code> 严格按屏幕标题/Museum/世界标签隔离，防止把普通玩家名字翻成中文；<code>RuntimeText</code> 处理动态计时器和事件文案。",
+      "<strong>SkyHanni 兼容</strong>：<code>SkyHanniTabMixin</code> 与 <code>SkyHanniTabWidthMixin</code> 均标记 <code>remap = false</code>，仅在用户安装了 SkyHanni 模组时生效，且保证译后重新计算 Tab 列宽避免文字重叠。"
+    ],
+    breakpoints: [
+      { where: "HudTranslator.java:L59 / L79+", target: "init / sidebarRow / tabText", why: "观察渲染帧查表命中情况与后台 2s 定时聚批逻辑" },
+      { where: "HudText.java:L128", target: "translate(formatted, surface)", why: "查看按不同表面应用本地规则的顺序" },
+      { where: "ScopedNames.java:L43-74", target: "screenTitle / museum / world", why: "确认场景限定规则，排查为何某些标签保留了英文" }
+    ]
+  },
+  {
+    id: "engine",
+    title: "5. TranslationEngine 统一调度与 AI 网关",
+    tag: "虚拟线程 · 流控退避",
+    desc: "全仓所有联网翻译请求（聊天、物品、HUD）一律经过 getTranslatedTextAsync 提交给 TranslationEngine.INSTANCE，杜绝自由线程池无序并发、丢失 ThreadLocal 上下文或 429 雪崩。",
+    svg: `<svg viewBox="0 0 920 225" width="100%" style="min-width: 820px;">
+      <defs><marker id="arr5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="#8b949e"/></marker></defs>
+      <rect x="20" y="25" width="185" height="80" rx="7" fill="var(--bg-card)" stroke="#58a6ff"/>
+      <text x="30" y="47" fill="currentColor" font-size="12" font-weight="700">getTranslatedTextAsync</text>
+      <text x="30" y="65" fill="var(--text-muted)" font-size="10.5">提交前捕获 ThreadLocal:</text>
+      <text x="30" y="81" fill="var(--accent)" font-size="10.5" class="svg-mono">MENU_CONTEXT / CHAT_CONTEXT</text>
+      <text x="30" y="96" fill="var(--text-muted)" font-size="10.5">打包进 Callable 提交</text>
+
+      <line x1="205" y1="65" x2="235" y2="65" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr5)"/>
+
+      <rect x="237" y="25" width="215" height="80" rx="7" fill="var(--bg-card)" stroke="#d29922"/>
+      <text x="247" y="47" fill="#d29922" font-size="12" font-weight="700">TranslationEngine (FIFO 512)</text>
+      <text x="247" y="65" fill="var(--text-muted)" font-size="10.5">有界 FIFO 队列 · 固定/自动并发</text>
+      <text x="247" y="81" fill="var(--text-muted)" font-size="10.5">固定/线性退避 (退避不占槽位)</text>
+      <text x="247" y="96" fill="var(--text-muted)" font-size="10.5">SSL 证书异常不重试 · 统一打 DEBUG</text>
+
+      <line x1="452" y1="65" x2="482" y2="65" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr5)"/>
+
+      <rect x="484" y="25" width="215" height="80" rx="7" fill="var(--bg-card)" stroke="#3fb950"/>
+      <text x="494" y="47" fill="#3fb950" font-size="12" font-weight="700">虚拟线程消费者执行体</text>
+      <text x="494" y="65" fill="var(--text-muted)" font-size="10.5">1. 安装 ThreadLocal 上下文</text>
+      <text x="494" y="81" fill="var(--text-muted)" font-size="10.5">2. 调 getTranslatedTextRaw (L1990)</text>
+      <text x="494" y="96" fill="var(--text-muted)" font-size="10.5">3. finally remove() 防污染复用线程</text>
+
+      <line x1="699" y1="65" x2="729" y2="65" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arr5)"/>
+
+      <rect x="731" y="25" width="170" height="80" rx="7" fill="var(--bg-card)" stroke="#a371f7"/>
+      <text x="741" y="47" fill="#a371f7" font-size="12" font-weight="700">HTTP 响应后处理</text>
+      <text x="741" y="65" fill="var(--text-muted)" font-size="10.5">extractChatContent (L2349)</text>
+      <text x="741" y="81" fill="var(--text-muted)" font-size="10.5">stripThink() 剥除思考标签</text>
+      <text x="741" y="96" fill="var(--text-muted)" font-size="10.5">完成后通知 CompletableFuture</text>
+
+      <rect x="20" y="130" width="881" height="75" rx="7" fill="var(--bg-elevated)" stroke="var(--border)"/>
+      <text x="35" y="153" fill="var(--red)" font-size="12" font-weight="700">安全护栏 (getTranslatedTextRaw 入口)：</text>
+      <text x="35" y="173" fill="currentColor" font-size="11.5">• 开头强制检查 if (!aiAllowed()) 直接抛异常，保证 TABLE_ONLY / TABLE_AND_CORPUS 纯本地模式下绝对不发任何外网请求。</text>
+      <text x="35" y="192" fill="currentColor" font-size="11.5">• buildSystemPrompt 会通过 Glossary.index() 提取文本命中的术语表，注入到 System Prompt 中约束 AI 用词统一。</text>
+    </svg>`,
+    steps: [
+      "<strong>上下文显式透传</strong>：<code>ThreadLocal</code> 无法自动跨入 <code>TranslationEngine</code> 的消费者虚拟线程，因此所有状态必须在提交前提取为局部变量，在消费者 <code>try/finally</code> 块内安装与清理。",
+      "<strong>绝不内部等子任务</strong>：<code>ItemLines</code> 是直接向引擎提交批次 Future，禁止在消费者线程内部同步等待另一批引擎任务，防止并发上限较低时发生线程饥饿。",
+      "<strong>自动降载保护</strong>：超时或服务端限流后引擎自动下调并发并进入退避（退避期间不占用 <code>inFlight</code> 槽位），连续成功后恢复并发。"
+    ],
+    breakpoints: [
+      { where: "NPCTranslatorClient.java:L1973", target: "getTranslatedTextAsync", why: "验证 MENU_CONTEXT / CHAT_CONTEXT 捕获与清理" },
+      { where: "TranslationEngine.java:L104", target: "submit(Callable)", why: "查看 FIFO 入队、容量拒绝与线程调度" },
+      { where: "NPCTranslatorClient.java:L1990", target: "getTranslatedTextRaw", why: "调试具体厂商 API 请求体、System Prompt 与 HTTP 错误码" }
+    ]
+  }
+];
+
+// ========== 4. 核心类速查表数据（严格对应扫描事实） ==========
+const CORE_CLASSES = [
+  { name: "NPCTranslatorClient.java", pkg: "com.npctranslator", layer: "上帝类(待拆)", cat: "核心编排", lines: 3367, desc: "Fabric 客户端总入口与 9 重职责枢纽：生命周期、命令、按键、AI 网关、聊天、提示框、整页扫描、来源策略、采集桥接。", api: "onInitializeClient, handleItemTooltip, handleTranslation, translateBatchAsync, reloadConfig" },
+  { name: "ItemLines.java", pkg: "com.npctranslator", layer: "Application", cat: "核心编排", lines: 433, desc: "物品提示框流水线编排：短语库/附魔/碎片过滤、英文折行拼接、缺失模板批译、数字还原与按像素折行组装。", api: "plan, collectMissing, translateMissing, assemble" },
+  { name: "HudTranslator.java", pkg: "com.npctranslator", layer: "Application", cat: "核心编排", lines: 501, desc: "记分板、Tab、Boss 栏、屏幕标题、世界全息与容器标题的零阻塞翻译器，每 2 秒后台批译队列。", api: "init, sidebarRow, sidebarTitle, tabText, overlayText, bossBar, worldText, modText, containerTitle" },
+  { name: "ShardTooltipTranslator.java", pkg: "com.npctranslator", layer: "Application", cat: "核心编排", lines: 92, desc: "Bazaar 属性碎片提示框专用翻译器，支持 +5 与 0→+5 共用碎片效果模板。", api: "isShard, translateLines, cacheTemplate" },
+  { name: "BookText.java", pkg: "com.npctranslator", layer: "Application", cat: "核心编排", lines: 61, desc: "成书页面逐段采集与纯本地表/短语翻译（保留交互事件页面不替换）。", api: "page(Component)" },
+  { name: "HoverText.java", pkg: "com.npctranslator", layer: "Application", cat: "核心编排", lines: 68, desc: "聊天与组件 show_text 悬停提示翻译与折行合并。", api: "text(FormattedText)" },
+
+  { name: "PhraseMatcher.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 1296, desc: "纯 Java 固定句式匹配、模板桶优先级排序、属性标签提取、中文像素级自动换行引擎。", api: "translate, translateLines, normalize, layout, wrap, wrapPx" },
+  { name: "ShardPhraseMatcher.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 530, desc: "属性碎片专用句式匹配器，支持碎片升级数值模板复用。", api: "translate, translateLines, continuesLine, wrap" },
+  { name: "HudText.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 484, desc: "计分板、Tab、Boss 血条等 HUD 表面专属本地句式清洗与规则匹配。", api: "boss, translate(formatted, surface), cleanScoreboard" },
+  { name: "RuntimeText.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 334, desc: "运行时动态事件、菜单路线（Garden ➜ Mutations 等）和动态附魔文本规则。", api: "menu, event, enchantment" },
+  { name: "TableNames.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 309, desc: "人工校对表名称数据（物品、宠物、生物、区域、重铸、附魔），自动拆解前置重铸与后置星级。", api: "exact, npcName, translateReforgedName, translateName, baseName, aliases" },
+  { name: "TranslationUtil.java", pkg: "com.npctranslator", layer: "Domain/Text", cat: "本地规则与词库", lines: 308, desc: "数字占位符归一化/还原（{0},{1}）、占位符一致性校验、术语表命中与批译输出解析。", api: "normalize, restore, placeholdersMatch, findGlossaryHits, parseBatch" },
+  { name: "text/ComponentFormatting.java", pkg: "com.npctranslator.text", layer: "Domain/Text", cat: "本地规则与词库", lines: 199, desc: "Minecraft Component 与带 § 格式码字符串之间的双向无损转换。", api: "toFormattedString, formattedStringToText, parseColorCodes" },
+  { name: "EnchantHints.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 197, desc: "解析提示框附魔等级与中文译名，并在下方生成灰色功能说明副标题。", api: "translateList, find, line" },
+  { name: "PhraseBook.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 191, desc: "用户与随包短语库异步加载、合并词缀匹配并封装 PhraseMatcher。", api: "loadAsync, isReady, translate, translateLines" },
+  { name: "ScopedNames.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 168, desc: "按场景隔离的专有名词匹配（容器标题、博物馆、世界标签），防止误翻真实玩家名。", api: "screenTitle, museum, world" },
+  { name: "LocalRules.java", pkg: "com.npctranslator", layer: "Domain/Rules", cat: "本地规则与词库", lines: 149, desc: "加载 defaults/local_rules.json 中的私用区图标表、中文断行字符集、物品分类与默认 Prompt。", api: "GLYPHS, WRAPPING_*, PHRASE_*, ITEM_CATEGORIES, DEFAULT_CUSTOM_PROMPT" },
+  { name: "ContextText.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 133, desc: "NPC 对话上下文与解锁条件（Requirement）结构化句式翻译。", api: "npcDialogue, requirement" },
+  { name: "TermFixes.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 131, desc: "人工术语表覆盖条目及译后残留英文专有名词（如宝石名）自动修复。", api: "glossary, apply" },
+  { name: "Glossary.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 123, desc: "用户 config/npcTranslator/glossary.json 热读取、合并内置表并构建高速前缀索引。", api: "ensureFile, invalidate, index, get" },
+  { name: "OrderBookText.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 97, desc: "Bazaar/AH 订单簿挂单行边界识别、收藏模板归一化与本地翻译。", api: "isBoundary, cacheLine, collectionTemplate, translate" },
+  { name: "FilterMenuText.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 90, desc: "菜单筛选按钮状态行局部覆盖与专用翻译。", api: "overrides, translateLines" },
+  { name: "PhrasePatterns / ItemLinePatterns / TextCollectorPatterns", pkg: "com.npctranslator", layer: "Domain/Rules", cat: "本地规则与词库", lines: 108, desc: "刚抽离出来的 3 个正则与标记常量集合（分别 59L / 24L / 25L）。", api: "包级静态常量" },
+  { name: "PatternRules.java / FactionRabbitNames.java", pkg: "com.npctranslator", layer: "Domain/Lexicon", cat: "本地规则与词库", lines: 96, desc: "Bazaar 交易历史正则规则（57L）及派系兔子名称处理（39L）。", api: "PatternRules.translate, FactionRabbitNames.tooltipName" },
+
+  { name: "engine/TranslationEngine.java", pkg: "com.npctranslator.engine", layer: "Infrastructure", cat: "调度与网络", lines: 526, desc: "有界 FIFO 任务调度器（容量 512）：支持固定/自动并发、固定/线性退避、SSL 错误不重试。", api: "INSTANCE, submit, execute, configure, cancelAll, status, close" },
+  { name: "UpdateChecker.java", pkg: "com.npctranslator", layer: "Infrastructure", cat: "调度与网络", lines: 101, desc: "进服检查 GitHub Release 最新版本并在聊天栏提醒。", api: "onJoin, currentVersion" },
+
+  { name: "TranslationDictionary.java", pkg: "com.npctranslator", layer: "Infrastructure", cat: "配置与持久化", lines: 157, desc: "按 服务商 或 服务商@菜单 命名空间持久化 dict.json 缓存，支持查询与清理。", api: "load, get, put, has, find, menus, removeMenu, removeMatching, clear" },
+  { name: "config/ModConfig.java (+section/+enums)", pkg: "com.npctranslator.config", layer: "Infrastructure", cat: "配置与持久化", lines: 780, desc: "7 个功能分区配置（General/Api/Chat/Item/Hud/Tts/ChatBubble）、12 个枚举与 LegacyConfigMigrator 无损迁移器。", api: "INSTANCE, load, save, parse, validate" },
+  { name: "config/ModPaths.java", pkg: "com.npctranslator.config", layer: "Infrastructure", cat: "配置与持久化", lines: 97, desc: "全仓所有配置文件与采集报告路径统一定位在 config/npcTranslator/，含旧散落文件自动迁移。", api: "CONFIG, DICTIONARY, GLOSSARY, PHRASEBOOK, COLLECTED_TEXT, migrateLegacyFiles" },
+  { name: "log/ModLog.java", pkg: "com.npctranslator.log", layer: "Infrastructure", cat: "配置与持久化", lines: 122, desc: "统一日志门面（10 个模块标签），集中收口 [Debug] 开关与去重逻辑。", api: "CLIENT, API, ENGINE, DATA, DICT, HUD, DEBUG, CONFIG, COLLECTOR, TTS, toggleDebugMode" },
+
+  { name: "config/ModConfigScreen.java", pkg: "com.npctranslator.config", layer: "Adapter/UI", cat: "UI/气泡/语音", lines: 521, desc: "基于 YACL 的图形化配置界面（7 分区控件绑定）与 ModMenuIntegration(15L)。", api: "create(Screen parent)" },
+  { name: "tts/TextToSpeech.java", pkg: "com.npctranslator.tts", layer: "Infrastructure", cat: "UI/气泡/语音", lines: 238, desc: "多引擎语音播报（系统语音 / 在线 TTS）。", api: "start, speak" },
+  { name: "chatbubble/ChatBubbleManager & Renderer & ChatBubble", pkg: "com.npctranslator.chatbubble", layer: "Adapter/UI", cat: "UI/气泡/语音", lines: 437, desc: "NPC 头顶聊天气泡状态管理（160L）、3D/HUD 渲染器（226L）及实体值对象（51L）。", api: "onChatMessage, onTranslationComplete, render" },
+  { name: "gui/HubScreen, ApiHelpScreen, WelcomeScreen", pkg: "com.npctranslator.gui", layer: "Adapter/UI", cat: "UI/气泡/语音", lines: 221, desc: "模组信息面板、API 配置向导与首次进服欢迎引导页。", api: "Minecraft Screen 子类" },
+  { name: "client/ClientAccess.java", pkg: "com.npctranslator.client", layer: "Adapter/Compat", cat: "UI/气泡/语音", lines: 79, desc: "MC 26.2 / 26.3 Screen 与 ChatComponent 字段跨版本反射兼容门面。", api: "getChatComponent, setScreen, getScreen" },
+
+  { name: "TextCollector.java", pkg: "com.npctranslator", layer: "Infrastructure", cat: "采集与诊断", lines: 441, desc: "全量英文原文收集器，去重并折叠数量写入 text.tsv 与 tooltips.jsonl。", api: "record, recordTooltip, recordSentences, flush, reset, summary" },
+  { name: "Coverage.java", pkg: "com.npctranslator", layer: "Infrastructure", cat: "采集与诊断", lines: 98, desc: "运行时翻译覆盖率统计器，未覆盖项追加到 missing.tsv。", api: "record, covered, missing, summary, reset, saveNow" },
+  { name: "TranslationReport.java", pkg: "com.npctranslator", layer: "Infrastructure", cat: "采集与诊断", lines: 92, desc: "记录最近一次悬停物品的原始与实际显示 Tooltip 并输出到 reports.txt。", api: "original, shown, write" }
+];
+
+const MIXINS = [
+  { name: "ItemStackMixin", target: "net.minecraft.world.item.ItemStack", inject: "getTooltipLines (RETURN)", out: "NPCTranslatorClient.collectTooltip / handleItemTooltip (受 COLLECTING/PROCESSED_TOOLTIPS 控制)" },
+  { name: "GuiGraphicsMixin", target: "net.minecraft.client.gui.GuiGraphicsExtractor", inject: "setComponentTooltipForNextFrame / setTooltipForNextFrame (3 重载)", out: "HudTranslator.modText, NPCTranslatorClient.processRenderedTooltip" },
+  { name: "CommandInterceptMixin", target: "net.minecraft.client.multiplayer.ClientPacketListener", inject: "sendCommand / sendUnattendedCommand", out: "handleTranslation, handleRetranslate, handleRevert, setApiKey, openSettings" },
+  { name: "ChatScreenMixin", target: "net.minecraft.client.gui.screens.ChatScreen", inject: "extractRenderState / onEdited / removed", out: "translateChatInputAsync, notifyTranslationError, ClientAccess.getScreen" },
+  { name: "ChatComponentMixin", target: "net.minecraft.client.gui.components.ChatComponent", inject: "extractRenderState (TAIL, require=0)", out: "ChatBubbleRenderer.render" },
+  { name: "ChatHudAccessor", target: "net.minecraft.client.gui.components.ChatComponent", inject: "@Accessor 访问消息列表", out: "供 NPCTranslatorClient.replaceMessageInChat 原位修改历史聊天" },
+  { name: "HudMixin", target: "net.minecraft.client.gui.Gui (Hud)", inject: "displayScoreboardSidebar / extractTitle / setOverlayMessage / extractSelectedItemName 等 8 处", out: "HudTranslator.sidebarRow/sidebarTitle/screenTitle/overlayText/selectedItemName, TextCollector.record" },
+  { name: "TabListMixin", target: "PlayerTabOverlay", inject: "extractRenderState / getNameForDisplay / setHeader / setFooter", out: "HudTranslator.tabText, TextCollector.record" },
+  { name: "SkyHanniTabMixin", target: "at.hannibal2.skyhanni...TabListRenderer (remap=false)", inject: "Tab 文本渲染", out: "HudTranslator.tabText (仅加载 SkyHanni 时生效)" },
+  { name: "SkyHanniTabWidthMixin", target: "at.hannibal2.skyhanni...TabLine (remap=false)", inject: "getWidth", out: "HudTranslator.tabText (保障译文宽度计算不截断)" },
+  { name: "BossEventMixin", target: "net.minecraft.world.BossEvent", inject: "<init> / setName", out: "TextCollector.record(BOSS_BAR)" },
+  { name: "BossHealthOverlayMixin", target: "BossHealthOverlay", inject: "extractRenderState", out: "HudTranslator.bossBar" },
+  { name: "ContainerTitleMixin", target: "AbstractContainerScreen", inject: "extractLabels", out: "HudTranslator.containerTitle" },
+  { name: "EntityRendererMixin", target: "EntityRenderer", inject: "extractNameTags", out: "HudTranslator.worldText" },
+  { name: "TextDisplayMixin", target: "Display.TextDisplay", inject: "cacheDisplay", out: "HudTranslator.hasWorldText / worldText" },
+  { name: "WidgetTooltipMixin", target: "net.minecraft.client.gui.components.Tooltip", inject: "toCharSequence", out: "HudTranslator.modText" },
+  { name: "BookAccessMixin", target: "BookViewScreen.BookAccess", inject: "getPage", out: "BookText.page" },
+  { name: "HoverTextMixin", target: "GuiGraphicsExtractor", inject: "componentHoverEffect", out: "HoverText.text" }
+];
+
+// ========== 5. 三套 DDD 拆分方案 ==========
+const DDD_PLANS = [
+  {
+    id: "A",
+    badge: "推荐首选 · 最契合 Fabric 生态",
+    title: "方案 A：务实渐进式 DDD（模块化分层 + 组合根）",
+    summary: "尊重 Fabric 模组与 Minecraft 渲染对象特点，不强行做繁重的 MC Component 克隆隔离，而是按 DDD 四层（Adapter → Application → Domain ← Infrastructure）清理职责，让 NPCTranslatorClient 退化为纯装配入口。",
+    tree: `com.npctranslator/
+├── NPCTranslatorClient.java        <-- 瘦身为 &lt;150 行的 Composition Root (装配与生命周期)
+├── domain/                         <-- 纯领域核心（规则、策略、文本值对象）
+│   ├── policy/                     <-- TranslationPolicy (来源控制/语言代码/provider@menu 命名空间)
+│   ├── text/                       <-- TranslationUtil, ComponentFormatting, WrapLayout
+│   └── lexicon/                    <-- Glossary, PhraseBook, PhraseMatcher, TableNames, HudText, ScopedNames...
+├── application/                    <-- 独立用例服务（替代上帝类的 5 块业务）
+│   ├── tooltip/                    <-- TooltipStateStore, TooltipTranslationService, TooltipPostProcessor
+│   ├── pagescan/                   <-- PageScanService, PageScanState
+│   ├── chat/                       <-- ChatTranslationService, NpcContextBuffer, ChatMessageReplacer
+│   ├── hud/                        <-- HudTranslator (2s 后台批译协调)
+│   └── reading/                    <-- BookText, HoverText, ShardTooltipTranslator
+├── infrastructure/                 <-- 技术实现与外部资源
+│   ├── ai/                         <-- AiTranslationGateway, SystemPromptBuilder, Google/OpenAiClients
+│   ├── engine/                     <-- TranslationEngine (保持现有有界 FIFO + 退避)
+│   ├── persistence/                <-- TranslationDictionary, LocalRules
+│   ├── config/                     <-- ModConfig (+section/+enums/ModPaths/LegacyConfigMigrator)
+│   ├── telemetry/                  <-- TextCollector, Coverage, TranslationReport, ModLog
+│   └── tts/                        <-- TextToSpeech, UpdateChecker
+└── adapter/                        <-- 游戏接入适配层
+    ├── mixin/                      <-- 18 个 Mixin
+    ├── command/                    <-- TranslateCommands (/translate 全套命令)
+    ├── input/                      <-- HotkeyTracker (9 按键边缘脉冲状态机)
+    ├── overlay/                    <-- PageProgressOverlay (原 drawPageProgress)
+    └── gui/ & chatbubble/          <-- YACL/HubScreen/Welcome/ApiHelp & ChatBubbleRenderer`,
+    pros: [
+      "零无谓的对象拷贝成本：<code>ItemStack</code>、<code>Component</code> 与 <code>GuiGraphicsExtractor</code> 在 Adapter/Application 直接复用现有高效管线。",
+      "可按模块分 6 次 PR 渐进式拆分，每一次拆分完都能立刻通过双目标构建与进服测试，风险极低。",
+      "立即消灭反向依赖：<code>Glossary</code>/<code>PatternRules</code>/<code>ItemLines</code> 不再调用 <code>NPCTranslatorClient</code>，全部依赖 <code>TranslationPolicy</code>。"
+    ],
+    cons: [
+      "<code>application/tooltip</code> 与 <code>chat</code> 仍直接依赖 Minecraft 类型（如 <code>Component</code>），离开 Minecraft 环境的单元测试需自己构造 Component。"
+    ]
+  },
+  {
+    id: "B",
+    badge: "最高纯净度 · 强可测性",
+    title: "方案 B：严格六边形 / 洋葱 DDD（Strict Hexagonal + ACL）",
+    summary: "严格遵循依赖倒置原则（DIP）：Domain 和 Application 层完全不 import <code>net.minecraft.*</code>。在 Adapter 边界构建防腐层（ACL），把 MC 的 Component、ItemStack、Screen 转换成模组自有的纯 Java 领域模型。",
+    tree: `com.npctranslator/
+├── domain/                         <-- 100% 纯 Java（零 Minecraft/Fabric 依赖）
+│   ├── model/                      <-- FormattedLine, TooltipSnapshot, ChatMessage, TranslationNamespace
+│   ├── lexicon/                    <-- 各类词库、匹配器、规则
+│   └── port/                       <-- 出站接口：AiGatewayPort, DictionaryPort, NotificationPort
+├── application/                    <-- 100% 纯 Java 用例（可在普通 JUnit 全覆盖测试！）
+│   ├── TranslateTooltipUseCase
+│   ├── ScanContainerPageUseCase
+│   └── TranslateChatUseCase
+├── infrastructure/                 <-- Port 实现：HttpAiGatewayAdapter, JsonDictionaryAdapter...
+└── adapter/minecraft/              <-- 防腐层(ACL) + Mixin + Render + Commands + Hotkey
+    ├── ComponentAclMapper          <-- Component &lt;-&gt; FormattedLine + EventSegment 双向映射
+    ├── MinecraftChatUiAdapter      <-- 实现 ChatReplacePort
+    └── mixin/                      <-- 18 Mixin`,
+    pros: [
+      "极致的跨版本免疫力：未来 Minecraft 升级 26.4 / 27.x 修改了 Component 或 Screen API，只需要改 <code>adapter/minecraft</code>。",
+      "连同「聊天分段保事件」「物品状态切换」「整页去重」在内的核心状态机都能不启动 Minecraft 在几毫秒内完成单元测试。"
+    ],
+    cons: [
+      "改造成本高：必须为带 <code>ClickEvent</code>/<code>HoverEvent</code> 嵌套样式的 <code>Component</code> 以及 <code>ItemStack</code> 属性编写完整的防腐层映射与回写。",
+      "对渲染热路径来说，每帧多一层对象转换需要非常小心地做缓存，以免增加 GC 压力。"
+    ]
+  },
+  {
+    id: "C",
+    badge: "业务聚焦 · 按功能竖切",
+    title: "方案 C：限界上下文竖切 DDD（Bounded Context First）",
+    summary: "打破纯技术分层视角，顶层目录直接按业务能力切分为 6 个独立限界上下文，每个上下文内部自给自足（自有状态、服务、适配器），仅通过 shared 内核与公开契约交互。",
+    tree: `com.npctranslator/
+├── bootstrap/                      <-- NPCTranslatorClient 入口与事件总线装配
+├── shared/                         <-- 共享内核：TranslationPolicy, TranslationUtil, ComponentFormatting, ModLog
+├── context/
+│   ├── lexicon/                    <-- 【词库上下文】PhraseMatcher, TableNames, Glossary, TermFixes, LocalRules
+│   ├── aigateway/                  <-- 【AI 翻译网关上下文】TranslationEngine, PromptBuilder, ProviderClients
+│   ├── dictionary/                 <-- 【译文缓存上下文】TranslationDictionary (含 provider@menu)
+│   ├── tooltip/                    <-- 【物品与整页上下文】ItemLines, PageScanService, EnchantHints, ItemStackMixin...
+│   ├── chat/                       <-- 【聊天与气泡上下文】ChatTranslationService, ChatBubble*, TextToSpeech
+│   └── hud/                        <-- 【HUD/世界标签上下文】HudTranslator, HudText, ScopedNames, Book/HoverText
+└── telemetry/                      <-- 【采集与诊断上下文】TextCollector, Coverage, TranslationReport`,
+    pros: [
+      "语义可读性极强：想改聊天或气泡功能时，只需打开 <code>context/chat/</code>，不再在 85 个文件里跳来跳去。",
+      "非常利于未来多模块演化或禁用/独立测试某个功能（如只关闭 tooltip 上下文）。"
+    ],
+    cons: [
+      "Mixin 全部注册在 <code>npc_translator.mixins.json</code> 统一包下较习惯；若分散进各 context 包或留统一 <code>mixin/</code> 包，需要约定好边界避免 context 间网状互调。"
+    ]
+  }
+];
+
+// ========== 6. 渐进演进 6 步路线图 ==========
+const ROADMAP = [
+  { step: "Step 1", target: "策略、命令与按键状态机", scope: "L87-131, L218-319, L411-763, L999-1299, L1603", action: "抽出 <code>TranslationPolicy</code>（source/corpusAllowed/aiAllowed/dictGet/dictNs）、<code>TranslateCommands</code> 与 <code>HotkeyTracker</code>；让 Glossary/PatternRules/PhraseBook/TranslationDictionary/ItemLines 改调 Policy。", verify: "双目标 build + 进服测 /translate 命令、Z/N/V/M/F8 按键响应正常" },
+  { step: "Step 2", target: "AI 翻译网关上下文", scope: "L85-86, L97, L948-998, L1026-1039, L1947-2399", action: "抽出 <code>AiTranslationGateway</code> + <code>SystemPromptBuilder</code> + 6 个厂商客户端；保留在 <code>getTranslatedTextAsync</code> 内捕获与清理 ThreadLocal。", verify: "纯本地模式验证不发网络请求；启用 AI 验证多厂商提示框/聊天响应与 stripThink" },
+  { step: "Step 3", target: "聊天与 NPC 上下文", scope: "L109-113, L136-138, L322-408, L764-939, L1040-1075, L1338-1514, L2404-2504", action: "抽出 <code>ChatTranslationService</code>、<code>NpcContextBuffer</code> 与 <code>ChatMessageReplacer</code>；<code>CommandInterceptMixin</code> 改为直接调用该服务。", verify: "测固定聊天直译、自动展示、点击 [翻译] 与还原、ClickEvent 保活、ChatBubble 联动、输入框反译" },
+  { step: "Step 4", target: "物品提示框状态机与后处理", scope: "L96-116, L134, L181-187, L1077-1098, L1176-1220, L2506-3359", action: "将 6 个 Provider 重复分支合并为表驱动状态机，抽出 <code>TooltipStateStore</code>、<code>TooltipTranslationService</code> 与 <code>TooltipPostProcessor</code>。", verify: "测悬停 N/V/Ctrl+N 强刷、附魔副标题、操作提示角标、HubScreen 与其他模组行翻译" },
+  { step: "Step 5", target: "整页容器扫描与采集桥接", scope: "L146-178, L1142-1175, L1301-1337, L1515-1870", action: "抽出 <code>PageScanService</code> 与 <code>PageProgressOverlay</code>；将 <code>COLLECTING</code> 协同收口至 <code>TextCollector</code>。", verify: "测箱子菜单按 M 键与自动整页扫描、进度条绘制、/translate collect 采集统计" },
+  { step: "Step 6", target: "组合根收口与根目录词库归包", scope: "NPCTranslatorClient 剩余 <150 行 & 根目录 20+ 领域规则类", action: "按选定的方案 A/B/C，把散落根目录的 <code>PhraseMatcher</code>/<code>TableNames</code>/<code>HudText</code> 等整理进 <code>domain/lexicon</code>（注意保持跨包可见性）。", verify: "完整 engineTest + configTest + MC 26.2/26.3 双客户端全场景回归" }
+];
+
+// ========== 7. 高危雷区与 Debug 检查清单 ==========
+const CHECKLIST = [
+  { id: "c1", title: "ThreadLocal 上下文跨虚拟线程显式透传与清理", detail: "MENU_CONTEXT 和 CHAT_CONTEXT 在提交给 TranslationEngine 前必须捕获，在消费者 try 块设置、finally 块 remove()，否则菜单命名空间会串味或内存泄漏。" },
+  { id: "c2", title: "主线程复制 Tooltip 快照后再异步", detail: "triggerTranslation 必须在主线程完成 new ArrayList&lt;&gt;(tooltip)，绝不能在 CompletableFuture.runAsync 中直接遍历渲染传入的列表，否则报 ConcurrentModificationException。" },
+  { id: "c3", title: "渲染路径零网络阻塞原则", detail: "HudTranslator、ItemStackMixin、GuiGraphicsMixin 在渲染帧内只做查表和入队；冷门词典加载或 HTTP 翻译一律走异步，否则直接掉帧卡死客户端。" },
+  { id: "c4", title: "来源边界（TranslationSource）严格隔离", detail: "当设置为 TABLE_ONLY 或 TABLE_AND_CORPUS 时，必须保证既不发起 AI 请求，也不从 dict.json 读取此前保存的 AI 译文。" },
+  { id: "c5", title: "词典命名空间隔离与共享回退（provider@menu）", detail: "dictGet 优先查 CUSTOM@MenuName，未命中再回退到共享空间 CUSTOM；注意区分词典键的冒号分隔和 @menu 后缀格式。" },
+  { id: "c6", title: "§ 格式码、PUA 图标与 {0} 数字占位符保真", detail: "修改提示框或聊天文本后必须经过 TranslationUtil.placeholdersMatch 校验；不得丢弃 Hypixel 私有区图标（LocalRules.GLYPHS）或破坏 ClickEvent/HoverEvent。" },
+  { id: "c7", title: "双Matcher 语义一致性与跨版本兼容性", detail: "PhraseMatcher 与 ShardPhraseMatcher 的断行/归一化逻辑需保持同步；ClientAccess 反射和可选 Mixin（require = 0）必须同时兼容 MC 26.2 与 26.3。" },
+  { id: "c8", title: "禁止在 TranslationEngine 消费者内部嵌套等待子任务", detail: "ItemLines 需直接向引擎提交批次 Future，不得在引擎消费线程里阻塞等其他 Future，防止并发槽位死锁。" }
+];
+
+// ========== 渲染逻辑 ==========
+function renderSizeChart() {
+  const max = TOP_FILES[0].lines;
+  const el = document.getElementById("sizeChart");
+  el.innerHTML = TOP_FILES.map(f => {
+    const pct = Math.max(4, Math.round(f.lines / max * 100));
+    return `<div class="bar-row">
+      <div class="mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${f.name}">${f.name}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${f.color};"></div></div>
+      <div class="mono" style="text-align:right;">${f.lines}L</div>
+    </div>`;
+  }).join("");
+}
+
+function renderSlices(activeId = "all") {
+  const filterEl = document.getElementById("sliceFilters");
+  const btns = [{ id: "all", title: "全部 9 块职责" }, ...GOD_SLICES.map(s => ({ id: s.id, title: s.title }))];
+  filterEl.innerHTML = btns.map(b =>
+    `<button class="btn ${b.id === activeId ? "active" : ""}" onclick="renderSlices('${b.id}')">${b.title}</button>`
+  ).join("");
+
+  const items = activeId === "all" ? GOD_SLICES : GOD_SLICES.filter(s => s.id === activeId);
+  document.getElementById("sliceContainer").innerHTML = items.map(s => `
+    <div class="card slice-card ${s.severity}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+        <h3 style="margin:0;">${s.title}</h3>
+        <span class="badge blue">${s.targetLayer}</span>
+      </div>
+      <p style="margin:0 0 10px;color:var(--text-muted);font-size:12.5px;">${s.summary}</p>
+      <div style="font-size:12px;font-weight:700;color:var(--text-muted);">状态字段</div>
+      <div class="pill-list">${s.fields.map(x => `<span class="pill">${x}</span>`).join("")}</div>
+      <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-top:6px;">关键方法（精确行号）</div>
+      <div class="pill-list">${s.methods.map(x => `<span class="pill">${x}</span>`).join("")}</div>
+      <div style="font-size:12px;margin-top:8px;"><strong>外部调用方：</strong>${s.callers.map(c => `<code>${c}</code>`).join(" ")}</div>
+      <div class="callout tip" style="margin:10px 0 0;padding:8px 10px;font-size:12px;">${s.notes}</div>
+    </div>
+  `).join("");
+}
+
+function renderFlows(activeId = FLOWS[0].id) {
+  document.getElementById("flowTabs").innerHTML = FLOWS.map(f =>
+    `<button class="btn ${f.id === activeId ? "active" : ""}" onclick="renderFlows('${f.id}')">${f.title}</button>`
+  ).join("");
+
+  const f = FLOWS.find(x => x.id === activeId);
+  document.getElementById("flowView").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+      <h3 style="margin:0;font-size:17px;">${f.title}</h3>
+      <span class="badge purple">${f.tag}</span>
+    </div>
+    <p style="margin:0 0 12px;color:var(--text-muted);">${f.desc}</p>
+    <div class="legend">
+      <span><i class="dot" style="background:#58a6ff;"></i> MC 主线程 / 渲染线程</span>
+      <span><i class="dot" style="background:#3fb950;"></i> 异步线程 / 虚拟线程消费者</span>
+      <span><i class="dot" style="background:#d29922;"></i> 调度引擎 / 队列控制</span>
+      <span><i class="dot" style="background:#a371f7;"></i> Mixin 拦截 / UI 渲染</span>
+    </div>
+    <div class="svg-wrap">${f.svg}</div>
+    <div class="grid-2">
+      <div>
+        <h4 style="margin:0 0 8px;">核心步骤解析</h4>
+        <ol style="margin:0;padding-left:18px;font-size:13px;display:flex;flex-direction:column;gap:6px;">
+          ${f.steps.map(st => `<li>${st}</li>`).join("")}
+        </ol>
+      </div>
+      <div>
+        <h4 style="margin:0 0 8px;">推荐 Debug 断点位置</h4>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>文件 / 行号</th><th>方法</th><th>观察要点</th></tr></thead>
+            <tbody>
+              ${f.breakpoints.map(bp => `<tr><td class="mono">${bp.where}</td><td class="mono">${bp.target}</td><td>${bp.why}</td></tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+let currentCat = "全部";
+function renderCatalog() {
+  const cats = ["全部", ...new Set(CORE_CLASSES.map(c => c.cat))];
+  document.getElementById("catFilters").innerHTML = cats.map(c =>
+    `<button class="btn ${c === currentCat ? "active" : ""}" onclick="currentCat='${c}';renderCatalog();">${c}</button>`
+  ).join("");
+
+  const q = (document.getElementById("classSearch").value || "").trim().toLowerCase();
+  const rows = CORE_CLASSES.filter(c => {
+    if (currentCat !== "全部" && c.cat !== currentCat) return false;
+    if (!q) return true;
+    return (c.name + " " + c.desc + " " + c.api + " " + c.layer + " " + c.cat).toLowerCase().includes(q);
+  });
+
+  document.getElementById("classTableBody").innerHTML = rows.length ? rows.map(c => `
+    <tr>
+      <td><strong><code>${c.name}</code></strong><div style="font-size:11px;color:var(--text-dim);">${c.pkg}</div></td>
+      <td><span class="badge ${c.layer.includes("上帝类") ? "red" : c.layer.includes("Application") ? "purple" : c.layer.includes("Domain") ? "green" : "orange"}">${c.layer}</span></td>
+      <td class="mono">${c.lines}</td>
+      <td>${c.desc}</td>
+      <td class="mono" style="font-size:11.5px;">${c.api}</td>
+    </tr>
+  `).join("") : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:20px;">未匹配到符合条件的核心类</td></tr>`;
+
+  document.getElementById("mixinTableBody").innerHTML = MIXINS.map(m => `
+    <tr>
+      <td class="mono"><strong>${m.name}</strong></td>
+      <td class="mono" style="font-size:11.5px;">${m.target}</td>
+      <td class="mono" style="font-size:11.5px;">${m.inject}</td>
+      <td>${m.out}</td>
+    </tr>
+  `).join("");
+}
+
+function renderDdd(activeId = "A") {
+  document.getElementById("dddTabs").innerHTML = DDD_PLANS.map(p =>
+    `<button class="btn ${p.id === activeId ? "active" : ""}" onclick="renderDdd('${p.id}')">${p.title}</button>`
+  ).join("");
+
+  const p = DDD_PLANS.find(x => x.id === activeId);
+  document.getElementById("dddView").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+      <h3 style="margin:0;font-size:17px;">${p.title}</h3>
+      <span class="badge ${p.id === "A" ? "green" : p.id === "B" ? "purple" : "blue"}">${p.badge}</span>
+    </div>
+    <p style="margin:0 0 12px;color:var(--text-muted);">${p.summary}</p>
+    <div class="grid-2">
+      <div>
+        <h4 style="margin:0 0 6px;">目标包结构树</h4>
+        <pre>${p.tree}</pre>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="callout tip" style="margin:0;">
+          <strong>主要优势</strong>
+          <ul style="margin:6px 0 0;padding-left:18px;">${p.pros.map(x => `<li>${x}</li>`).join("")}</ul>
+        </div>
+        <div class="callout danger" style="margin:0;">
+          <strong>权衡与代价</strong>
+          <ul style="margin:6px 0 0;padding-left:18px;">${p.cons.map(x => `<li>${x}</li>`).join("")}</ul>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderRoadmap() {
+  document.getElementById("roadmapBody").innerHTML = ROADMAP.map(r => `
+    <tr>
+      <td><span class="badge blue">${r.step}</span></td>
+      <td><strong>${r.target}</strong></td>
+      <td class="mono" style="font-size:11.5px;">${r.scope}</td>
+      <td>${r.action}</td>
+      <td>${r.verify}</td>
+    </tr>
+  `).join("");
+}
+
+function renderChecklist() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("skyblock_ddd_checks") || "{}"); } catch (e) {}
+  const el = document.getElementById("checklistContainer");
+  el.innerHTML = CHECKLIST.map(c => {
+    const checked = !!saved[c.id];
+    return `<label class="check-item ${checked ? "checked" : ""}" data-id="${c.id}">
+      <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleCheck('${c.id}', this.checked)">
+      <div>
+        <div style="font-weight:700;font-size:13.5px;">${c.title}</div>
+        <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">${c.detail}</div>
+      </div>
+    </label>`;
+  }).join("");
+}
+
+function toggleCheck(id, val) {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("skyblock_ddd_checks") || "{}"); } catch (e) {}
+  saved[id] = val;
+  try { localStorage.setItem("skyblock_ddd_checks", JSON.stringify(saved)); } catch (e) {}
+  renderChecklist();
+}
+
+// 主题与目录高亮
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const html = document.documentElement;
+  html.setAttribute("data-theme", html.getAttribute("data-theme") === "dark" ? "light" : "dark");
+});
+
+document.getElementById("classSearch").addEventListener("input", renderCatalog);
+
+const navAnchors = document.querySelectorAll(".nav-links a");
+window.addEventListener("scroll", () => {
+  const y = window.scrollY + 80;
+  let current = "overview";
+  document.querySelectorAll("main section").forEach(sec => {
+    if (sec.offsetTop <= y) current = sec.id;
+  });
+  navAnchors.forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + current));
+}, { passive: true });
+
+// 初始化渲染
+renderSizeChart();
+renderSlices("all");
+renderFlows(FLOWS[0].id);
+renderCatalog();
+renderDdd("A");
+renderRoadmap();
+renderChecklist();
+</script>
+</body>
+</html>
