@@ -9,6 +9,7 @@ import com.npctranslator.service.lexicon.EnchantHints;
 import com.npctranslator.service.lexicon.OrderBookText;
 import com.npctranslator.service.lexicon.TableNames;
 import com.npctranslator.service.lexicon.domain.EnchantEntry;
+import com.npctranslator.service.surface.HudSurfaceService;
 import com.npctranslator.service.translation.DictionaryService;
 import com.npctranslator.text.ComponentFormatting;
 import com.npctranslator.text.TranslationUtil;
@@ -198,6 +199,11 @@ public final class ItemTooltipDecorator {
         List<Component> rebuilt = new ArrayList<>(tooltip.size());
         List<String> unmatched = null;
         for (Component line : tooltip) {
+            // 价格网格由 Skyblocker 按单元格绘制，不能用普通文本缓存替换当前帧的组件。
+            if (HudSurfaceService.isGrid(line)) {
+                rebuilt.add(line);
+                continue;
+            }
             String key = ComponentFormatting.toFormattedString(line).trim();
             String priceLevel = OrderBookText.translate(key);
             if (priceLevel != null) {
